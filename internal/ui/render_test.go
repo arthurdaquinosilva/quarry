@@ -181,6 +181,11 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["sizes"] = press(demoModel(t, 120, 40), "esc", "4")
 	states["sessions"] = sessionsModel(t)
 	hm, _, _ := histModel(t)
+	em, _ := privateDemo(t, false)
+	em = press(gridOn(em, "select id, name, email from customers order by id;"), "l", "c", "ctrl+u", "type:Ada Lovelace", "enter", "down", "D", "down", "l", "N")
+	states["edits"] = em
+	er, _ := privateDemo(t, false)
+	states["edits-review"] = press(gridOn(er, "select id, name, email from customers order by id;"), "l", "c", "ctrl+u", "type:Ada", "enter", "w")
 	states["export"] = press(demoModel(t, 120, 30), "type:select * from customers;", "ctrl+r", "x")
 	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
