@@ -10,6 +10,7 @@ import (
 
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/editor"
+	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/spill"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
@@ -52,6 +53,11 @@ func (m Model) queryView(w, h int) (string, []string) {
 			}
 			hints = []string{chrome.Hint("↑↓", "choose"), chrome.Hint(accept, "accept"), chrome.Hint("esc", "close")}
 		}
+	} else if q.edits != nil && q.edits.review {
+		hints = []string{chrome.Hint("y", "apply"), chrome.Hint("any key", "back to the rows")}
+	} else if q.unapplied() {
+		hints = []string{chrome.Hint("↑↓←→", "move"), chrome.Hint("c", "change"), chrome.Hint("N", "NULL"), chrome.Hint("D", "delete row"),
+			chrome.Hint("u", "undo"), chrome.Hint("w", "review and apply"), chrome.Hint("U", "discard"), chrome.Hint("?", "all keys")}
 	} else {
 		hints = []string{chrome.Hint("↑↓←→", "move"), chrome.Hint("enter", "value"), chrome.Hint("s", "sort"),
 			chrome.Hint("/", "filter"), chrome.Hint("f", "freeze"), chrome.Hint("x", "export"), chrome.Hint("e", "editor"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
@@ -83,6 +89,8 @@ func (m Model) resultCard(q *queryTab, w, h int) string {
 		return widget.Card("Result", "", body, w, h, focused)
 	case len(q.res.Columns) == 0:
 		return widget.Card("Done", "", m.execBody(q, inner), w, h, focused)
+	case q.edits != nil && q.edits.review:
+		return m.editsCard(q, w, h)
 	case q.detail:
 		return m.valueCard(q, w, h)
 	}
@@ -161,17 +169,21 @@ func (m Model) grid(q *queryTab, w, h int, focused bool) string {
 		if err != nil {
 			break
 		}
-		body = append(body, q.rowLine(row, vis, i == cur.Pos, focused, inner))
+		body = append(body, q.rowLine(i, row, vis, i == cur.Pos, focused, inner))
 	}
 	if r.Len() == 0 && r.Done() {
 		body = append(body, "", style.S.Muted.Render("no rows"))
 	}
-	return widget.Card(q.title(), q.info(cur, rows), body, w, h, focused)
+	info := q.info(cur, rows)
+	if q.unapplied() {
+		info = style.FG(colWait()).Render(plural(q.edits.count(), "row")+" changed, not applied") + style.S.Faint.Render("  ·  ") + info
+	}
+	return widget.Card(q.title(), info, body, w, h, focused)
 }
 
 // rowLine draws one row; the selected one in the selection's colours and
 // its selected cell in the accent.
-func (q *queryTab) rowLine(row []spill.Cell, vis []visCol, sel, focused bool, inner int) string {
+func (q *queryTab) rowLine(ri int, row []spill.Cell, vis []visCol, sel, focused bool, inner int) string {
 	var b strings.Builder
 	selSt := style.Selected()
 	used := 0
@@ -198,10 +210,35 @@ func (q *queryTab) rowLine(row []spill.Cell, vis []visCol, sel, focused bool, in
 		if c.Null {
 			text = "NULL"
 		}
+		nv, edited, deleted := q.editedCell(ri, v.c)
+		if edited {
+			text = "NULL"
+			if nv != nil {
+				text = safe.Line(*nv)
+			}
+		}
 		cell := fitCell(text, v.w, numericCol(q, v.c))
 		switch {
 		case sel && v.c == q.col && focused:
-			cell = cellStyle().Render(cell)
+			st := cellStyle()
+			if edited || deleted {
+				st = st.Bold(true).Underline(edited).Strikethrough(deleted)
+			}
+			cell = st.Render(cell)
+		case deleted:
+			// Struck through, so mono shows it too.
+			st := style.FG(colBad()).Strikethrough(true)
+			if sel {
+				st = selSt.Strikethrough(true)
+			}
+			cell = st.Render(cell)
+		case edited:
+			// Bold and underlined, so mono shows it too.
+			st := style.FG(colWait()).Bold(true).Underline(true)
+			if sel {
+				st = selSt.Bold(true).Underline(true)
+			}
+			cell = st.Render(cell)
 		case sel:
 			cell = selSt.Render(cell)
 		case c.Null:

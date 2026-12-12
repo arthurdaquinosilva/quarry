@@ -98,4 +98,13 @@ var topics = []learn.Topic{
 			"InnoDB keeps old versions in its undo log instead, and purges them in the background; the table's own pages hold only the newest. Space freed by deletes stays in the file (data_free) for reuse until OPTIMIZE TABLE rebuilds it.",
 		},
 	},
+	{
+		Title:  "Isolation levels and the lost update",
+		Source: "PostgreSQL: default READ COMMITTED · MySQL InnoDB: default REPEATABLE READ · SQLite: SERIALIZABLE",
+		Body: []string{
+			"Two people read a row, each changes a value in their copy and writes it back: the second write silently undoes the first. That is a lost update, and no error says it happened. The isolation level decides what a transaction can see of others running at the same time, and so which of these accidents can happen.",
+			"READ COMMITTED, PostgreSQL's default, shows each statement what was committed when it started: two statements in one transaction can see different values. REPEATABLE READ, InnoDB's default, shows the whole transaction one snapshot; PostgreSQL's REPEATABLE READ then fails a transaction that tries to change a row someone else changed since its snapshot, where InnoDB's quietly writes on the newest version. SERIALIZABLE makes the result the same as if the transactions ran one after the other, failing some of them so that they must retry. SQLite lets one writer in at a time, which is serializable by construction.",
+			"The grid's edits are safe at any level. When you apply them, each row is read again with SELECT … FOR UPDATE, which locks it until the transaction ends, and each value you change must still be the value you saw: if someone changed it meanwhile, the whole transaction is rolled back and their change is kept. This is optimistic concurrency: no lock is held while you think, only while the changes are written.",
+		},
+	},
 }

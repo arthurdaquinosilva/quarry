@@ -39,6 +39,9 @@ type jobDoneMsg struct {
 	err    error
 	note   string
 	reload bool // the catalog changed: an import adds rows
+	edits  *editsDoneMsg
+	// keepErr: the work reports its own error (in edits)
+	keepErr bool
 }
 
 func (m Model) jobTick() tea.Cmd {
@@ -86,6 +89,9 @@ func (m Model) updateJob(msg tea.Msg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.job = nil
+		if msg.edits != nil {
+			return m.updateEditsDone(*msg.edits)
+		}
 		switch {
 		case errors.Is(msg.err, errStopped):
 			m.note, m.noteErr = "stopped: nothing was kept", false
@@ -143,18 +149,23 @@ func fileStem(name string) string {
 // fromTable guesses the table a SELECT reads, for the file's name and
 // the INSERTs of a .sql export: the one name after FROM, with no join.
 func fromTable(stmt string, d sqltext.Dialect) string {
+	return strings.Join(fromTableParts(stmt, d), ".")
+}
+
+// fromTableParts is the name after FROM, in its parts: schema, table.
+func fromTableParts(stmt string, d sqltext.Dialect) []string {
 	var toks []sqltext.Token
 	for _, t := range sqltext.Lex(stmt, d) {
 		if t.Kind != sqltext.Space && t.Kind != sqltext.Comment {
 			toks = append(toks, t)
 		}
 	}
-	name := ""
+	var name []string
 	for i, t := range toks {
-		if t.Is("JOIN") || (t.Kind == sqltext.Punct && t.Text == "," && name != "") {
-			return ""
+		if t.Is("JOIN") || (t.Kind == sqltext.Punct && t.Text == "," && name != nil) {
+			return nil
 		}
-		if !t.Is("FROM") || i+1 >= len(toks) || name != "" {
+		if !t.Is("FROM") || i+1 >= len(toks) || name != nil {
 			continue
 		}
 		var parts []string
@@ -170,7 +181,7 @@ func fromTable(stmt string, d sqltext.Dialect) string {
 				break
 			}
 		}
-		name = strings.Join(parts, ".")
+		name = parts
 	}
 	return name
 }

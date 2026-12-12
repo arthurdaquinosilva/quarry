@@ -20,9 +20,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Import: `i` in the schema browser reads a `.csv`, `.tsv`, `.json`, `.jsonl` or `.parquet` file into the table, its
   columns matched by name, all rows in one transaction: either the whole file is in, or none of it, and an error
   says which line failed. Refused on read-only connections; production asks first.
+- Editing: in the result of a SELECT from one table with a primary key, `c` changes a value, `N` sets it to NULL and
+  `D` deletes the row. Changes are queued and shown in the grid (bold and underlined, deleted rows struck through,
+  so mono shows them too); `u` undoes the last, `U` discards them all. `w` shows them as SQL and applies them in one
+  transaction. Each row is found by its primary key, read again and locked (`FOR UPDATE`), and each value changed
+  must still be what you saw: if someone changed it meanwhile, nothing is applied and the card says what it is now.
+  Running the tab again, closing it or quitting asks before dropping changes not applied. Refused on read-only
+  connections; production asks first.
+- Learn: "Isolation levels and the lost update".
 
 ### Fixed
 - Text inputs follow the theme: their placeholder was a fixed grey, even in mono.
+- A result whose rows wait to be scrolled to no longer counts the time spent reading them as the statement's: it
+  shows how long the first rows took.
 
 ## [0.2.0] - 2026-12-12
 

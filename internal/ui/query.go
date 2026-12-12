@@ -63,6 +63,8 @@ type queryTab struct {
 	measured int    // rows measured into widths
 	toEnd    bool   // move to the last row once every row has arrived
 	detail   bool   // the selected value in full
+
+	edits *edits // changes queued on the result, not applied yet
 }
 
 func (q *queryTab) close() {
@@ -219,6 +221,10 @@ func (m Model) runCurrent() (Model, tea.Cmd) {
 // start runs text in q's session: st is where it came from in the editor,
 // text what actually runs (st's statement, sorted or filtered).
 func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd) {
+	if q.unapplied() {
+		return m.discardEdits(func(m Model) (Model, tea.Cmd) { return m.start(q, st, text) })
+	}
+	q.edits = nil
 	if text == st.Text {
 		q.base, q.sortCol, q.filter = st.Text, -1, ""
 	}
@@ -387,6 +393,12 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.note = "the last tab stays open"
 			return m, nil
 		}
+		if q.unapplied() {
+			return m.discardEdits(func(m Model) (Model, tea.Cmd) {
+				mm, cmd := m.queryKey(msg)
+				return mm.(Model), cmd
+			})
+		}
 		q.close()
 		m.queries = append(m.queries[:m.qi], m.queries[m.qi+1:]...)
 		m.qi = min(m.qi, len(m.queries)-1)
@@ -542,6 +554,21 @@ func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.sortBy(q, q.col)
 	case "x":
 		return m.exportGrid()
+	case "c":
+		return m.changeCell()
+	case "N":
+		return m.setNull()
+	case "D":
+		return m.toggleDelete()
+	case "u":
+		return m.undoEdit()
+	case "w":
+		return m.review()
+	case "U":
+		if q.unapplied() {
+			return m.discardEdits(nil)
+		}
+		return m, nil
 	case "/":
 		return m.askFilter(q)
 	case "y":

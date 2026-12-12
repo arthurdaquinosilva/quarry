@@ -3,6 +3,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -141,6 +142,7 @@ type prompt struct {
 	in     textinput.Model
 	done   func(Model, string) (Model, tea.Cmd)
 	cancel func(Model) Model // on esc, when set
+	tag    any               // who opened it, for work that finishes later
 }
 
 // New returns the initial model.
@@ -225,6 +227,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case jobTickMsg, jobDoneMsg:
 		return m.updateJob(msg)
+	case editRowMsg:
+		return m.updateEditRow(msg)
 	case scriptMsg:
 		return m.updateScript(msg)
 	case planMsg:
@@ -349,7 +353,7 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch k {
 	case "q":
-		return m, tea.Quit
+		return m.quit()
 	case "ctrl+c":
 		if q := m.q(); m.tab == tabQuery && (q.running || q.res != nil && !q.res.Done()) {
 			return m.queryKey(msg)
@@ -357,7 +361,7 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.tab == tabPlan && m.plan.running && !m.showsPicker() {
 			return m.planKey(msg)
 		}
-		return m, tea.Quit
+		return m.quit()
 	case "?":
 		m.help, m.helpOff = true, 0
 		return m, nil
@@ -456,6 +460,23 @@ func (m Model) View() string {
 		footer = chrome.Prompt(m.prompt.label, inputView(m.prompt.in), m.w)
 	}
 	return chrome.Screen{Header: m.header(), Body: body, Footer: footer}.Render(m.w, m.h)
+}
+
+// quit ends quarry, asking first when changes are queued and not applied.
+func (m Model) quit() (Model, tea.Cmd) {
+	n := 0
+	for _, q := range m.queries {
+		if q.unapplied() {
+			n += q.edits.count()
+		}
+	}
+	if n > 0 {
+		m.question = &question{msg: fmt.Sprintf("%s not applied. Quit and lose them?", plural(n, "change")), yes: func(m Model) (Model, tea.Cmd) {
+			return m, tea.Quit
+		}}
+		return m, nil
+	}
+	return m, tea.Quit
 }
 
 func (m Model) noteText() string {

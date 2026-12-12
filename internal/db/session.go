@@ -320,12 +320,19 @@ func (r *Result) Err() error {
 // was an exec at all.
 func (r *Result) Affected() (int64, bool) { return r.affected, r.execed }
 
-// Took is how long the statement has run, or ran in all when done.
+// Took is how long the statement ran in all when done; while rows wait
+// to be asked for, how long the first ones took; before then, how long
+// it has run.
 func (r *Result) Took() time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.done {
+	switch {
+	case r.done:
 		return r.took
+	case r.first > 0:
+		// Rows came, and the rest wait to be asked for: the clock would
+		// otherwise count the time spent reading them.
+		return r.first
 	}
 	return time.Since(r.Started)
 }
