@@ -1,18 +1,45 @@
 # quarry
 
 A terminal UI for PostgreSQL, MySQL and SQLite that explains what it shows: an editor that knows your schema, a
-result grid for millions of rows, a schema browser, query plans drawn as trees with the reasons behind them, and live
-sessions and locks, in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
+result grid for millions of rows, a schema browser, and soon query plans drawn as trees and live sessions and locks,
+in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 
-Early work: the frame, tabs, help and Learn view are in place, and quarry reads connection strings; the database
-views come next. It shares its look with pulse, harbor and grove through
-[tuikit](https://github.com/arthurdaquinosilva/tuikit).
+![a query, streaming](docs/query.svg)
+
+## What works
+
+- **Connect** to PostgreSQL, MySQL or a SQLite file with pure-Go drivers (one static binary). Passwords come from
+  `PGPASSWORD`, `~/.pgpass` or `MYSQL_PWD` and never reach the screen or an error message. TLS through the usual
+  parameters: `?sslmode=require`, `?tls=true`. `--read-only` refuses writes, and asks the server to refuse them too.
+- **Query**: an editor with SQL highlighting that marks the statement under the cursor; `ctrl+r` runs it, `ctrl+c`
+  cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. Each tab is its own session, so `BEGIN`,
+  `SET` and temporary tables carry over between statements.
+- **Completion** (`ctrl+space`) from the catalog: tables after FROM, a table's columns after its alias, and after
+  JOIN whole clauses along foreign keys: `customers c on c.id = o.customer_id`.
+- **Results stream**: quarry reads rows as you scroll and spills big results to a temporary file, so a SELECT of
+  millions of rows needs no LIMIT. Sort (`s`) and filter (`/`, a WHERE condition) run on the server; `f` freezes
+  columns; `enter` shows a value in full.
+- **Asks first** before DROP, TRUNCATE, and DELETE or UPDATE without WHERE.
+- **Schema**: tables and views with their size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
+- **Learn**: what pages, B-trees, statistics, sessions and NULL have to do with what you see.
+
+Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
+value retitle your terminal (the demo's customer 1337 tries).
 
 ```sh
-make run                                       # build and start
-./bin/quarry postgres://me@localhost:5432/shop # name a database
-./bin/quarry chinook.db                        # or a SQLite file
-make check                                     # gofmt, vet, tests
+make demo                                       # a made-up shop database, in SQLite
+./bin/quarry postgres://me@localhost:5432/shop  # name a database
+./bin/quarry app.db                             # or a SQLite file
+make check                                      # gofmt, vet, tests
+make live                                       # tests against PostgreSQL and MySQL in Docker
+make fuzz                                       # the lexer, splitter, completion and more
 ```
 
-tuikit is a private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).
+## Next
+
+Stage 1 still lacks saved connections with per-environment colours and a warning before writing to production,
+keychain storage, SSH tunnels, and running a whole script. Stage 2 brings the Plan and Activity views; stage 3
+editing cells, import and export, schema diff and ER diagrams.
+
+It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
+private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

@@ -5,6 +5,7 @@ package conn
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,13 @@ type Target struct {
 	Host     string // host or host:port; empty for SQLite
 	Database string // database name, or the SQLite file path
 	HasPass  bool   // the string carried a password (dropped here)
+	// Params are the string's query parameters (sslmode=require, tls=true),
+	// without any that carry a secret.
+	Params map[string]string
 }
+
+// secretParams are query parameters that hold a password; Parse drops them.
+var secretParams = map[string]bool{"password": true, "passwd": true, "pass": true, "sslpassword": true}
 
 // ErrUnknown means the string names no database quarry knows.
 var ErrUnknown = errors.New("unrecognised connection string: use postgres://, mysql:// or sqlite:<file>")
@@ -56,6 +63,18 @@ func Parse(s string) (Target, error) {
 		return Target{}, errors.New("malformed connection string")
 	}
 	t := Target{Host: u.Host, Database: strings.TrimPrefix(u.Path, "/")}
+	for k, v := range u.Query() {
+		if secretParams[strings.ToLower(k)] {
+			t.HasPass = true
+			continue
+		}
+		if len(v) > 0 {
+			if t.Params == nil {
+				t.Params = map[string]string{}
+			}
+			t.Params[k] = v[len(v)-1]
+		}
+	}
 	switch strings.ToLower(u.Scheme) {
 	case "postgres", "postgresql":
 		t.Driver = Postgres
@@ -66,7 +85,9 @@ func Parse(s string) (Target, error) {
 	}
 	if u.User != nil {
 		t.User = u.User.Username()
-		_, t.HasPass = u.User.Password()
+		if _, ok := u.User.Password(); ok {
+			t.HasPass = true
+		}
 	}
 	return t, nil
 }
@@ -84,4 +105,43 @@ func (t Target) String() string {
 		where += "/" + t.Database
 	}
 	return string(t.Driver) + " · " + where
+}
+
+// Password returns the password a connection string carries, in its
+// user:password@ part or a password parameter, or "". It is the only way
+// to get it: Target never holds it. Pass it straight to db.Open.
+func Password(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	if u.User != nil {
+		if p, ok := u.User.Password(); ok {
+			return p
+		}
+	}
+	for k, v := range u.Query() {
+		if secretParams[strings.ToLower(k)] && len(v) > 0 {
+			return v[len(v)-1]
+		}
+	}
+	return ""
+}
+
+// HostPort splits Host into host and port, with the driver's default port
+// when none is given.
+func (t Target) HostPort() (string, string) {
+	def := map[Driver]string{Postgres: "5432", MySQL: "3306"}[t.Driver]
+	h := t.Host
+	if h == "" {
+		h = "localhost"
+	}
+	if host, port, err := net.SplitHostPort(h); err == nil {
+		return host, port
+	}
+	return strings.Trim(h, "[]"), def
 }

@@ -1,0 +1,54 @@
+package ui
+
+import "github.com/arthurdaquinosilva/tuikit/chrome"
+
+// The keys follow DataGrip's where a terminal allows (ctrl+space to
+// complete, the statement under the cursor runs) and readline's in the
+// editor; outside it, the family's: numbers switch views, ? helps, q quits.
+var helpGroups = []chrome.Group{
+	{Title: "Everywhere", Items: []chrome.Binding{
+		{Keys: "1 – 5  tab", Desc: "Query · Schema · Plan · Activity · Learn"},
+		{Keys: "↑↓ j k", Desc: "select; scroll"},
+		{Keys: "pgup pgdn  , .", Desc: "a page up or down"},
+		{Keys: "home end  < >", Desc: "first, last"},
+		{Keys: "?", Desc: "toggle this help"},
+		{Keys: "q  ctrl+c", Desc: "quit (ctrl+c first cancels a running statement)"},
+	}},
+	{Title: "Editor", Items: []chrome.Binding{
+		{Keys: "ctrl+r  f5", Desc: "run the statement under the cursor (marked ▎)"},
+		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
+		{Keys: "ctrl+c", Desc: "cancel the running statement"},
+		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
+		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},
+		{Keys: "ctrl+t  ctrl+w", Desc: "new tab, close tab"},
+		{Keys: "alt+[  alt+]", Desc: "previous, next tab (also ctrl+pgup, ctrl+pgdn)"},
+		{Keys: "ctrl+z  ctrl+y", Desc: "undo, redo"},
+		{Keys: "ctrl+a  ctrl+e", Desc: "start, end of the line"},
+		{Keys: "ctrl+k  ctrl+u", Desc: "delete to the end, the start of the line"},
+		{Keys: "alt+← alt+→", Desc: "a word left, right; alt+backspace deletes one"},
+	}},
+	{Title: "Result", Items: []chrome.Binding{
+		{Keys: "↑↓←→  h j k l", Desc: "move between cells"},
+		{Keys: "0  $", Desc: "first, last column"},
+		{Keys: "enter", Desc: "the value in full"},
+		{Keys: "s", Desc: "sort by the column: ascending, descending, off"},
+		{Keys: "/", Desc: "filter with a WHERE condition"},
+		{Keys: "f", Desc: "freeze the columns up to this one"},
+		{Keys: "y", Desc: "copy the value"},
+		{Keys: "r", Desc: "run again"},
+		{Keys: "e  i  esc", Desc: "back to the editor"},
+	}},
+	{Title: "Schema", Items: []chrome.Binding{
+		{Keys: "enter", Desc: "browse a table's rows; open or close a schema"},
+		{Keys: "→  ←", Desc: "into the detail, back"},
+		{Keys: "d", Desc: "the table's DDL, or its structure"},
+		{Keys: "/", Desc: "find tables by name"},
+		{Keys: "R", Desc: "read the catalog again"},
+	}},
+}
+
+// helpNote is said under the keys.
+var helpNote = []string{
+	"Rows stream: quarry fetches them as you scroll, and keeps big results in a temporary file, so a SELECT of millions of rows needs no LIMIT. Sorting and filtering run on the server.",
+	"Before DROP, TRUNCATE, and DELETE or UPDATE without WHERE, quarry asks. Start it with --read-only to refuse every write.",
+}

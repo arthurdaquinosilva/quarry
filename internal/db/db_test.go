@@ -1,0 +1,198 @@
+package db
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/arthurdaquinosilva/quarry/internal/conn"
+	"github.com/arthurdaquinosilva/quarry/internal/demo"
+)
+
+// demoDB opens a fresh demo database.
+func demoDB(t testing.TB, o Options) *DB {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "shop.db")
+	if err := demo.Create(path); err != nil {
+		t.Fatal(err)
+	}
+	tg, _ := conn.Parse("sqlite:" + path)
+	d, err := Open(context.Background(), tg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	return d
+}
+
+// wait waits for r to have n rows or end.
+func wait(t testing.TB, r *Result, n int) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for r.Len() < n && !r.Done() {
+		select {
+		case <-r.Changed():
+		case <-deadline:
+			t.Fatalf("waited for %d rows, have %d", n, r.Len())
+		}
+	}
+}
+
+func TestDemoCatalog(t *testing.T) {
+	d := demoDB(t, Options{})
+	if !strings.HasPrefix(d.Version, "SQLite 3.") {
+		t.Errorf("Version = %q", d.Version)
+	}
+	c, err := d.Catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkShop(t, c, "main")
+	ddl, err := d.DDL(context.Background(), c.Table("", "orders"))
+	if err != nil || !strings.Contains(strings.ToLower(ddl), "create table orders") || !strings.Contains(strings.ToLower(ddl), "create index orders_customer") {
+		t.Errorf("DDL = %q, %v", ddl, err)
+	}
+}
+
+// checkShop checks a catalog holding the demo schema in schema.
+func checkShop(t *testing.T, c *Catalog, schema string) {
+	t.Helper()
+	orders := c.Table(schema, "orders")
+	if orders == nil {
+		t.Fatalf("no orders table in %+v", c.Schemas)
+	}
+	if len(orders.Columns) != 5 || !orders.Columns[0].PK || orders.Columns[1].Name != "customer_id" || orders.Columns[1].Nullable {
+		t.Errorf("orders columns = %+v", orders.Columns)
+	}
+	if len(orders.FKs) != 1 || orders.FKs[0].RefTable != "customers" || orders.FKs[0].RefColumns[0] != "id" || orders.FKs[0].OnDelete != "CASCADE" {
+		t.Errorf("orders FKs = %+v", orders.FKs)
+	}
+	var names []string
+	for _, ix := range orders.Indexes {
+		names = append(names, ix.Name+"("+strings.Join(ix.Columns, ",")+")")
+	}
+	if got := strings.Join(names, " "); !strings.Contains(got, "orders_status_placed(status,placed_at)") || !orders.Indexes[0].Primary {
+		t.Errorf("orders indexes = %s", got)
+	}
+	if cust := c.Table(schema, "customers"); cust == nil || len(cust.Refs) != 2 {
+		t.Errorf("customers referenced by %+v", cust)
+	}
+	items := c.Table(schema, "order_items")
+	if items == nil || !items.Columns[0].PK || !items.Columns[1].PK || items.Columns[2].PK {
+		t.Errorf("order_items primary key: %+v", items)
+	}
+	if v := c.Table(schema, "customer_totals"); v == nil || !v.IsView() || len(v.Columns) != 5 {
+		t.Errorf("customer_totals = %+v", v)
+	}
+}
+
+func TestStreamAndCancel(t *testing.T) {
+	d := demoDB(t, Options{})
+	ctx := context.Background()
+	s, err := d.Session(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r, err := s.Run(ctx, "select o.id, c.name, o.total_cents from orders o join customers c on c.id = o.customer_id order by o.id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Columns) != 3 || r.Columns[1].Name != "name" {
+		t.Fatalf("columns = %+v", r.Columns)
+	}
+	wait(t, r, FirstBatch)
+	time.Sleep(50 * time.Millisecond)
+	if r.Len() != FirstBatch || r.Done() {
+		t.Fatalf("fetched %d rows before being asked (done %v)", r.Len(), r.Done())
+	}
+	r.Want(-1)
+	wait(t, r, 1<<30)
+	if r.Len() != 24000 || r.Err() != nil {
+		t.Fatalf("all rows: %d, %v", r.Len(), r.Err())
+	}
+	row, _ := r.Row(1336)
+	if row[0].Text != "1337" {
+		t.Errorf("row 1336 = %v", row)
+	}
+	// The session lives on: a temporary table survives between statements.
+	if _, err := s.Run(ctx, "create temp table scratch as select 1 as x"); err != nil {
+		t.Fatal(err)
+	}
+	r, err = s.Run(ctx, "select x from scratch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r, 1)
+	if row, _ := r.Row(0); row[0].Text != "1" {
+		t.Errorf("scratch = %v", row)
+	}
+	// Changes report the rows they touched.
+	r, err = s.Run(ctx, "update products set stock = stock + 1 where category_id = 2")
+	if n, ok := r.Affected(); err != nil || !ok || n == 0 {
+		t.Errorf("update: %d %v %v", n, ok, err)
+	}
+	// Closing a half-read result leaves the session usable.
+	r, _ = s.Run(ctx, "select * from order_items a cross join order_items b")
+	wait(t, r, 10)
+	r.Close()
+	r, err = s.Run(ctx, "select count(*) from customers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r, 1)
+	if row, _ := r.Row(0); row[0].Text != "2400" {
+		t.Errorf("count = %v", row)
+	}
+}
+
+func TestHostileValuesAreSafe(t *testing.T) {
+	d := demoDB(t, Options{})
+	s, _ := d.Session(context.Background())
+	defer s.Close()
+	r, err := s.Run(context.Background(), "select name from customers where id = 1337")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r, 1)
+	row, _ := r.Row(0)
+	if strings.ContainsAny(row[0].Text, "\x1b\x07") || !strings.Contains(row[0].Text, "␛") {
+		t.Errorf("name drawn as %q", row[0].Text)
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	d := demoDB(t, Options{ReadOnly: true})
+	s, _ := d.Session(context.Background())
+	defer s.Close()
+	if _, err := s.Run(context.Background(), "delete from reviews where id = 1"); err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Errorf("delete in read-only: %v", err)
+	}
+	// The server refuses too, whatever quarry's own guess.
+	if _, err := s.Run(context.Background(), "pragma user_version = 3"); err == nil {
+		t.Error("the read-only database accepted a write")
+	}
+}
+
+func TestMissingSQLiteFile(t *testing.T) {
+	tg, _ := conn.Parse("sqlite:" + filepath.Join(t.TempDir(), "typo.db"))
+	if _, err := Open(context.Background(), tg, Options{}); err == nil || !strings.Contains(err.Error(), "no SQLite database") {
+		t.Errorf("Open of a missing file: %v", err)
+	}
+	if _, err := os.Stat(tg.Database); err == nil {
+		t.Error("Open created the missing file")
+	}
+}
+
+func TestScrub(t *testing.T) {
+	d := &DB{secret: "hunter2"}
+	if err := d.scrub(os.ErrNotExist); err != os.ErrNotExist {
+		t.Error("scrub changed an error without the secret")
+	}
+	if got := d.scrub(&os.PathError{Op: "dial", Path: "u:hunter2@h", Err: os.ErrClosed}).Error(); strings.Contains(got, "hunter2") {
+		t.Errorf("scrub kept the password: %s", got)
+	}
+}
