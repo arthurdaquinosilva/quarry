@@ -17,6 +17,7 @@ var helpGroups = []chrome.Group{
 	{Title: "Editor", Items: []chrome.Binding{
 		{Keys: "ctrl+r  f5", Desc: "run the statement under the cursor (marked ▎)"},
 		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
+		{Keys: "alt+r  f6", Desc: "run the whole script, stopping at the first error"},
 		{Keys: "ctrl+c", Desc: "cancel the running statement"},
 		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
 		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},

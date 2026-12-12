@@ -93,6 +93,12 @@ Print the version and exit.
 .B ctrl+r
 Run the statement under the cursor, marked in the editor's margin.
 .TP
+.BR alt+r " or " f6
+Run the whole script, statement by statement, stopping at the first
+error or on
+.BR ctrl+c .
+It asks once when a statement destroys data or writes to production.
+.TP
 .B ctrl+space
 Complete: tables, a table's columns after its alias, and after
 .B JOIN

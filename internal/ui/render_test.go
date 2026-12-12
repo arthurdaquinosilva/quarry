@@ -28,7 +28,10 @@ func keyMsg(k string) tea.KeyMsg {
 		"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "up": tea.KeyUp, "down": tea.KeyDown,
 		"left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "backspace": tea.KeyBackspace,
 		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
-		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace,
+		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace, "f6": tea.KeyF6,
+	}
+	if k == "alt+r" {
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}, Alt: true}
 	}
 	if t, ok := named[k]; ok {
 		if t == tea.KeySpace {
@@ -169,6 +172,9 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["value"] = press(states["result"], "enter")
 	states["sorted"] = press(states["result"], "s", "f")
 	states["error"] = press(base, "type:select nope from orders;", "ctrl+r")
+	states["script"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1), (2); update s set x = x + 1; select * from s;", "alt+r")
+	states["script-done"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1), (2); update s set x = x + 1;", "alt+r")
+	states["script-error"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1); selec x from s; select 1;", "alt+r")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
 	for _, theme := range style.Names() {
 		frametest.WithTheme(t, theme, termenv.TrueColor)

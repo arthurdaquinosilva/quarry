@@ -203,6 +203,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.tick()
 		}
 		return m, nil
+	case scriptMsg:
+		return m.updateScript(msg)
 	case sessionMsg, runMsg, rowsMsg, cancelMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:

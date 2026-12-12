@@ -84,6 +84,11 @@ func ErrorHint(err error) string {
 	if errors.As(err, &pe) {
 		return safe.Line(strings.TrimSpace(pe.Hint + " " + pe.Detail))
 	}
+	if err != nil && strings.Contains(err.Error(), "SQLITE_BUSY") {
+		return "Another connection holds a lock on the file: a result still being read in another tab (ctrl+c " +
+			"there stops it), an open transaction, or another program. In SQLite's default rollback-journal mode an " +
+			"unfinished read blocks writers; in WAL mode (pragma journal_mode = wal) readers and a writer proceed together."
+	}
 	return ""
 }
 

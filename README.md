@@ -22,11 +22,13 @@ in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 
 - **`quarry doctor shop-prod`** checks each step of connecting and says which fails, and why.
 - **Connect** to PostgreSQL, MySQL or a SQLite file with pure-Go drivers (one static binary). Passwords come from
-  the keychain, a prompt, `PGPASSWORD`, `~/.pgpass` or `MYSQL_PWD` and never reach the screen or an error message. TLS through the usual
-  parameters: `?sslmode=require`, `?tls=true`. `--read-only` refuses writes, and asks the server to refuse them too.
+  the keychain, a prompt, `PGPASSWORD`, `~/.pgpass` or `MYSQL_PWD`, and never reach the screen or an error message.
+  TLS through the usual parameters: `?sslmode=verify-full`, `?tls=true`. `--read-only` refuses writes, and asks the
+  server to refuse them too.
 - **Query**: an editor with SQL highlighting that marks the statement under the cursor; `ctrl+r` runs it, `ctrl+c`
-  cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. Each tab is its own session, so `BEGIN`,
-  `SET` and temporary tables carry over between statements.
+  cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. `alt+r` runs the whole script, stopping
+  at the first error. Each tab is its own session, so `BEGIN`, `SET` and temporary tables carry over between
+  statements.
 - **Completion** (`ctrl+space`) from the catalog: tables after FROM, a table's columns after its alias, and after
   JOIN whole clauses along foreign keys: `customers c on c.id = o.customer_id`.
 - **Results stream**: quarry reads rows as you scroll and spills big results to a temporary file, so a SELECT of
@@ -38,6 +40,9 @@ in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
+
+Release binaries for Linux and macOS (amd64, arm64) are on the
+[releases page](https://github.com/arthurdaquinosilva/quarry/releases), with `SHA256SUMS`. From source:
 
 ```sh
 make demo                                       # a made-up shop database, in SQLite
@@ -52,8 +57,7 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-Stage 1 still lacks running a whole script. Stage 2 brings the Plan and Activity views; stage 3
-editing cells, import and export, schema diff and ER diagrams.
+Stage 2 brings the Plan and Activity views; stage 3 editing cells, import and export, schema diff and ER diagrams.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
 private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

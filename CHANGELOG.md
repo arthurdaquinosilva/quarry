@@ -5,7 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
+- Run a whole script (`alt+r` or `f6`): statement by statement in the tab's session, with progress, stopping at the
+  first error (marked in the editor) or on `ctrl+c`. It asks once when any statement destroys data or writes to
+  production, and a read-only connection refuses a script that writes.
 - Saved connections in `~/.config/quarry/connections.toml`, listed when quarry starts without one (`ctrl+o` brings
   the list back; `a` adds one, `e` edits the file). Each has an environment: production shows in red in the header and
   asks before every write.
@@ -30,3 +35,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Schema: tables and views with size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
+
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.1.0
