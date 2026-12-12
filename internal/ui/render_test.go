@@ -232,6 +232,18 @@ func TestRunAndStream(t *testing.T) {
 	}
 }
 
+func TestCtrlCKeepsRowsThatCame(t *testing.T) {
+	m := press(demoModel(t, 120, 40), "type:select * from order_items;", "ctrl+r", "ctrl+c")
+	f := frame(m)
+	if !strings.Contains(f, "of 1,000+") || !strings.Contains(f, "stopped") || !strings.Contains(f, "cancelled") {
+		t.Fatalf("after ctrl+c:\n%s", f)
+	}
+	m = press(m, "down")
+	if mm := m.(Model); mm.q().res.Len() != 1000 || mm.q().row.Pos != 1 {
+		t.Error("rows lost after ctrl+c")
+	}
+}
+
 func TestDangerAsks(t *testing.T) {
 	m := press(demoModel(t, 120, 40), "type:delete from reviews;", "ctrl+r")
 	if f := frame(m); !strings.Contains(f, "DELETE has no WHERE") {

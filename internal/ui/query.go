@@ -309,6 +309,7 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, waitRows(q.id, q.res)
 	case cancelMsg:
+		m.note, m.noteErr = "cancelled", false
 		if msg.err != nil {
 			m.note, m.noteErr = "cancel failed: "+msg.err.Error(), true
 		}
@@ -359,7 +360,7 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+c":
 		if q.running || (q.res != nil && !q.res.Done()) {
-			return m, m.cancel(q)
+			return m.cancel(q)
 		}
 		if q.focus == focusEditor {
 			q.focus = focusGrid
@@ -377,20 +378,22 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m.gridKey(msg)
 }
 
-func (m Model) cancel(q *queryTab) tea.Cmd {
+// cancel stops q's statement: a result waiting to be asked for more rows
+// stops where it is, keeping them; a running one is cancelled on the
+// server.
+func (m Model) cancel(q *queryTab) (Model, tea.Cmd) {
 	s, r := q.sess, q.res
 	if s == nil {
-		return nil
+		return m, nil
 	}
-	m.note = "cancelling…"
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if r != nil && !r.Done() && !r.Fetching() {
-			// Rows wait to be asked for: stop asking, keep what came.
-			r.Close()
+	m.note, m.noteErr = "cancelling…", false
+	return m, func() tea.Msg {
+		if r != nil && !r.Done() {
+			r.Stop()
 			return cancelMsg{}
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 		return cancelMsg{s.Cancel(ctx)}
 	}
 }

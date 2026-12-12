@@ -242,12 +242,15 @@ func (q *queryTab) info(cur widget.Cursor, rows int) string {
 	r := q.res
 	n := r.Len()
 	total := exact(n)
-	if !r.Done() {
+	if !r.Done() || r.Stopped() {
 		total += "+"
 	}
 	var parts []string
 	if n > 0 {
 		parts = append(parts, fmt.Sprintf("%s–%s of %s", exact(cur.Offset+1), exact(min(n, cur.Offset+rows)), total))
+	}
+	if r.Stopped() {
+		parts = append(parts, "stopped")
 	}
 	if r.Fetching() {
 		parts = append(parts, style.FG(colWait()).Render("fetching"))

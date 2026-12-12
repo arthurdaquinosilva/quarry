@@ -1,0 +1,100 @@
+.TH QUARRY 1 2026-12-12 "quarry" "User Commands"
+.SH NAME
+quarry \- a terminal UI for SQL databases that explains what it shows
+.SH SYNOPSIS
+.B quarry
+.RI [ flags ]
+.RI [ database ]
+.SH DESCRIPTION
+.B quarry
+connects to PostgreSQL, MySQL or a SQLite file and shows it: an editor
+that knows the schema, a result grid that streams rows instead of
+loading them, and a schema browser with each table's size, estimated
+rows, columns, indexes, foreign keys and DDL.
+.PP
+Each editor tab is its own session, so a transaction, a
+.B SET
+or a temporary table carries over from one statement to the next.
+Before
+.BR DROP ,
+.BR TRUNCATE ,
+and
+.B DELETE
+or
+.B UPDATE
+without
+.BR WHERE ,
+quarry asks.
+.PP
+Views: Query, Schema, Plan, Activity and Learn.
+Press
+.B ?
+inside quarry for every key binding.
+.SH OPTIONS
+.TP
+.I database
+A connection string or a SQLite file:
+.IR postgres://user@host:5432/db ,
+.IR mysql://user@host:3306/db ,
+.I sqlite:app.db
+or
+.IR app.db .
+Query parameters pass to the driver:
+.B sslmode=require
+for PostgreSQL,
+.B tls=true
+for MySQL.
+.TP
+.B \-\-demo
+Open a made\-up shop database, in SQLite, in a temporary folder that is
+removed on exit.
+.TP
+.B \-\-read\-only
+Refuse every statement that writes, and ask the server to refuse them
+too (PostgreSQL's default_transaction_read_only, MySQL's read\-only
+transactions, SQLite's read\-only open).
+.TP
+.BI \-\-theme " name"
+Colour theme: dark (the default), light, colorblind (the Okabe\(enIto
+palette) or mono (no colour). mono is the default when
+.B NO_COLOR
+is set.
+.TP
+.B \-\-version
+Print the version and exit.
+.SH KEYS
+.TP
+.B ctrl+r
+Run the statement under the cursor, marked in the editor's margin.
+.TP
+.B ctrl+space
+Complete: tables, a table's columns after its alias, and after
+.B JOIN
+whole clauses along foreign keys.
+.TP
+.B ctrl+c
+Cancel the running statement; the session survives.
+.TP
+.B esc
+Leave the editor for the result, where the number keys switch views.
+.SH ENVIRONMENT
+.TP
+.BR PGPASSWORD ", " MYSQL_PWD
+The password, for PostgreSQL and MySQL. A password in the connection
+string works too, but other users can read it in the process list.
+.TP
+.B NO_COLOR
+Use the mono theme.
+.SH FILES
+.TP
+.I ~/.pgpass
+PostgreSQL passwords, read when no other password is given.
+.SH SECURITY
+quarry never shows a password: it is kept out of the interface and
+removed from error messages.
+Values, names and comments from a database are drawn with control
+characters made visible, so data cannot steer the terminal.
+.SH SEE ALSO
+.BR psql (1),
+.BR mysql (1),
+.BR sqlite3 (1)

@@ -110,7 +110,9 @@ type Result struct {
 	execed   bool // an exec: affected is the result
 	took     time.Duration
 	first    time.Duration // time to the first row, or to the end
-	closed   bool
+	closed   bool          // Close was called: the rows are freed
+	stopping bool          // Stop or Close was called: no more rows will be read
+	cut      bool          // stopped before the rows ended: there were more
 	exited   chan struct{} // closed when the fetcher has closed the rows and returned
 }
 
@@ -197,15 +199,18 @@ func (r *Result) fetch(stop context.CancelFunc) {
 	lastNote := time.Now()
 	for {
 		r.mu.Lock()
-		for !r.closed && r.store.Len() >= r.want && r.want >= 0 {
+		for !r.stopping && r.store.Len() >= r.want && r.want >= 0 {
 			r.mu.Unlock()
 			r.notify()
 			<-r.wake
 			r.mu.Lock()
 		}
-		closed := r.closed
+		stopping := r.stopping
 		r.mu.Unlock()
-		if closed {
+		if stopping {
+			r.mu.Lock()
+			r.cut = true
+			r.mu.Unlock()
 			end(nil)
 			return
 		}
@@ -235,7 +240,9 @@ func (r *Result) fetch(stop context.CancelFunc) {
 func (r *Result) finish(err error) {
 	r.mu.Lock()
 	r.done, r.took = true, time.Since(r.Started)
-	if err != nil && !r.closed {
+	if err != nil && r.stopping {
+		r.cut = true // the cancel Stop sent, not a failure
+	} else if err != nil {
 		r.err = r.sess.db.scrub(err)
 		if errors.Is(err, context.Canceled) {
 			r.err = errors.New("cancelled")
@@ -299,7 +306,7 @@ func (r *Result) Done() bool {
 func (r *Result) Fetching() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return !r.done && !r.closed && (r.want < 0 || r.store.Len() < r.want)
+	return !r.done && !r.stopping && (r.want < 0 || r.store.Len() < r.want)
 }
 
 // Err is why the statement failed while its rows were read, if it did.
@@ -331,21 +338,24 @@ func (r *Result) Spilled() int64 {
 	return r.store.Spilled()
 }
 
-// Close stops fetching and frees the rows. When rows remain on the server
-// it cancels the statement first, as closing would otherwise read every
-// remaining row to drain the connection.
-func (r *Result) Close() {
+// Stopped reports whether the result was stopped before its rows ended:
+// there were more than Len.
+func (r *Result) Stopped() bool {
 	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return
-	}
-	r.closed = true
-	pending := !r.done && r.rows != nil
+	defer r.mu.Unlock()
+	return r.cut
+}
+
+// Stop ends fetching and keeps the rows that came. When rows remain on
+// the server it cancels the statement first, as closing them would
+// otherwise read every remaining one to drain the connection.
+func (r *Result) Stop() {
+	r.mu.Lock()
+	first := !r.stopping
+	r.stopping = true
+	pending := first && !r.done && r.rows != nil
 	r.mu.Unlock()
 	if pending {
-		// Stop the statement on the server, so closing the rows does not
-		// read every remaining one, then let the fetcher close them.
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = r.sess.Cancel(ctx)
 		cancel()
@@ -357,6 +367,18 @@ func (r *Result) Close() {
 		}
 		<-r.exited
 	}
+}
+
+// Close stops fetching and frees the rows.
+func (r *Result) Close() {
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
+	r.closed = true
+	r.mu.Unlock()
+	r.Stop()
 	if r.store != nil {
 		r.store.Close()
 	}

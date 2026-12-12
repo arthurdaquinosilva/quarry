@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      charmbracelet:
+        patterns: ["github.com/charmbracelet/*"]
+      drivers:
+        patterns: ["github.com/jackc/*", "github.com/go-sql-driver/*", "modernc.org/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
