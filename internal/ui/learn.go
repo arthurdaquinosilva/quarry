@@ -71,10 +71,31 @@ var topics = []learn.Topic{
 		},
 	},
 	{
-		Title:  "Why a query plan matters",
+		Title:  "Reading a plan",
 		Source: "EXPLAIN (ANALYZE, BUFFERS) · EXPLAIN ANALYZE in MySQL 8 · EXPLAIN QUERY PLAN in SQLite",
 		Body: []string{
-			"SQL says what you want, not how to get it. The planner chooses the how (which index, which join order, hash join or nested loop) from the statistics it keeps about each column, and EXPLAIN shows its choice. The Plan view, next, draws it as a tree.",
+			"SQL says what you want, not how to get it. The planner chooses the how (which index, which join order, hash join or nested loop) from the statistics it keeps about each column, and EXPLAIN shows its choice as a tree: each step takes rows from the steps under it and hands rows to the step above. Rows flow upward; the top step returns the result.",
+			"With ANALYZE the statement really runs, and each step reports its real rows and time beside the planner's estimate. The Plan view shows time spent in each step alone, so the slow step stands out, and marks estimates ten or more times off: when the planner thinks a step returns 10 rows and it returns 100,000, every choice above it was made for the wrong size. quarry runs ANALYZE only for statements that read; a write is planned but not run, since ANALYZE would carry it out.",
+			"A sequential scan is not a mistake by itself. Reading a whole table in order is cheap per page; an index lookup jumps to a random page for each row. When a filter keeps more than a few percent of the rows, reading everything wins, and on a table of a few pages it always does. It is a scan that reads 200,000 rows to keep 40 that wants an index.",
+			"Joins come in three kinds: a nested loop runs its inner side once per outer row (fast with an index and few outer rows), a hash join builds a hash table from one side and probes it with the other, and a merge join walks two sorted inputs together. Sorts and hash tables that outgrow work_mem spill to temporary files on disk; the plan says so.",
+		},
+	},
+	{
+		Title:  "Locks: who waits for whom",
+		Source: "PostgreSQL: pg_locks, pg_blocking_pids() · MySQL: performance_schema.data_lock_waits",
+		Body: []string{
+			"An UPDATE or DELETE locks the rows it changes until its transaction ends. Another transaction that wants to change the same rows waits, and keeps waiting, with no error, until the first commits or rolls back. Readers do not wait: they see the last committed version.",
+			"The Activity view draws each waiting session under the one it waits for. The usual culprit is not the waiter, which is innocent, but a session idle in a transaction: someone ran BEGIN and an UPDATE in a console and went to lunch. Its locks stay held as long as its transaction is open. Cancelling its statement (c) does nothing when it runs none; ending the session (K) rolls the transaction back and frees the locks.",
+			"Two transactions that each wait for a lock the other holds are a deadlock. The server notices within a second (deadlock_timeout in PostgreSQL, at once in InnoDB) and fails one of them, which must retry.",
+		},
+	},
+	{
+		Title:  "MVCC, dead rows and VACUUM",
+		Source: "PostgreSQL: pg_stat_user_tables.n_dead_tup, last_autovacuum · InnoDB: the undo log, information_schema.tables.data_free",
+		Body: []string{
+			"PostgreSQL never changes a row in place. An UPDATE writes a new version and marks the old one dead from that transaction on; a DELETE only marks. Each transaction sees the versions that were committed when it started, so readers never block writers: multiversion concurrency control.",
+			"The dead versions stay in the table's pages until VACUUM finds that no open transaction can still see them and marks their space free for new rows. Autovacuum does that in the background once dead rows pass a fifth of the table. A transaction left open for hours holds back the horizon: nothing deleted after it began can be removed, and tables bloat. The Activity view's Sizes (z) shows each table's dead rows and when it was last vacuumed.",
+			"InnoDB keeps old versions in its undo log instead, and purges them in the background; the table's own pages hold only the newest. Space freed by deletes stays in the file (data_free) for reuse until OPTIMIZE TABLE rebuilds it.",
 		},
 	},
 }

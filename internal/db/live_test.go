@@ -94,6 +94,131 @@ func loadShop(t *testing.T, d *DB) string {
 	return schema
 }
 
+// Explain on a server: a read runs as EXPLAIN ANALYZE; a write is only
+// planned, and changes nothing.
+func TestLiveExplain(t *testing.T) {
+	for _, env := range []string{"QUARRY_PG", "QUARRY_MYSQL"} {
+		d := liveDB(t, env)
+		schema := loadShop(t, d)
+		ctx := context.Background()
+		s, err := d.Session(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Dialect == sqltext.Postgres {
+			s.Run(ctx, "set search_path = "+schema)
+		}
+		for _, q := range []string{"insert into categories (id, name) values (1, 'a'), (2, 'b')"} {
+			if _, err := s.Run(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, err := s.Explain(ctx, "select p.name from products p join categories c on c.id = p.category_id where c.name = 'a'")
+		if err != nil {
+			t.Fatalf("%s: %v", env, err)
+		}
+		if !p.Analyzed || len(p.Nodes) < 2 {
+			t.Errorf("%s: %s, %d steps", env, p.Source, len(p.Nodes))
+		}
+		p, err = s.Explain(ctx, "delete from categories where id = 1")
+		if err != nil {
+			t.Fatalf("%s: %v", env, err)
+		}
+		if p.Analyzed {
+			t.Errorf("%s: a delete was analyzed, so it ran", env)
+		}
+		var n int
+		s.c.QueryRowContext(ctx, "select count(*) from categories").Scan(&n)
+		if n != 2 {
+			t.Errorf("%s: explaining the delete deleted: %d rows left", env, n)
+		}
+		s.Close()
+		d.Close()
+	}
+}
+
+// Activity on a server: a session holding a row lock, another waiting for
+// it; the waiter's blocker is reported, and cancelling the waiter frees it.
+func TestLiveActivity(t *testing.T) {
+	for _, env := range []string{"QUARRY_PG", "QUARRY_MYSQL"} {
+		d := liveDB(t, env)
+		schema := loadShop(t, d)
+		ctx := context.Background()
+		open := func() *Session {
+			s, err := d.Session(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Dialect == sqltext.Postgres {
+				s.Run(ctx, "set search_path = "+schema)
+			}
+			return s
+		}
+		holder, waiter := open(), open()
+		holder.Run(ctx, "insert into categories (id, name) values (1, 'a')")
+		for _, q := range []string{"begin", "update categories set name = 'held' where id = 1"} {
+			if _, err := holder.Run(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		blocked := make(chan error, 1)
+		go func() {
+			_, err := waiter.Run(ctx, "update categories set name = 'waiting' where id = 1")
+			blocked <- err
+		}()
+		var w Backend
+		for i := 0; i < 50; i++ {
+			time.Sleep(100 * time.Millisecond)
+			list, note, err := d.Sessions(ctx, false)
+			if err != nil {
+				t.Fatalf("%s: %v", env, err)
+			}
+			for _, b := range list {
+				if b.ID == waiter.ID() {
+					w = b
+				}
+				if b.ID == holder.ID() && i > 5 && b.State != "idle in transaction" {
+					t.Errorf("%s: the holder is %q (%s)", env, b.State, note)
+				}
+			}
+			if len(w.Blocked) > 0 {
+				break
+			}
+		}
+		if len(w.Blocked) != 1 || w.Blocked[0] != holder.ID() || w.State != "active" {
+			t.Fatalf("%s: the waiter %+v", env, w)
+		}
+		if err := d.Signal(ctx, waiter.ID(), false); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-blocked:
+			if err == nil {
+				t.Errorf("%s: the cancelled update succeeded", env)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: cancelling did not free the waiter", env)
+		}
+		holder.Run(ctx, "rollback")
+		sizes, err := d.Sizes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, r := range sizes {
+			if r.Name == "orders" && r.Table > 0 && r.Indexes > 0 {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no size for orders in %+v", env, sizes)
+		}
+		holder.Close()
+		waiter.Close()
+		d.Close()
+	}
+}
+
 func TestLivePostgres(t *testing.T) { testLive(t, liveDB(t, "QUARRY_PG"), "select pg_sleep(30)") }
 
 // Both servers through an SSH bastion (in-process), by a name only the

@@ -1,0 +1,3 @@
+-> Filter: (orders.`status` = 'returned')  (cost=20136 rows=19984) (actual time=0.193..20.2 rows=4000 loops=1)
+    -> Table scan on orders  (cost=20136 rows=199836) (actual time=0.141..14.6 rows=200000 loops=1)
+

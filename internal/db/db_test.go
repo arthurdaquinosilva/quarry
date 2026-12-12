@@ -256,3 +256,42 @@ func TestSQLiteBusyExplained(t *testing.T) {
 		t.Errorf("%v: hint %q", err, h)
 	}
 }
+
+func TestExplainSQLite(t *testing.T) {
+	d := demoDB(t, Options{})
+	ctx := context.Background()
+	s, err := d.Session(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p, err := s.Explain(ctx, "select c.name, count(*) from orders o join customers c on c.id = o.customer_id group by c.name order by 2 desc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Nodes) < 3 || !strings.HasPrefix(p.Source, "SQLite") {
+		t.Errorf("%s: %d steps", p.Source, len(p.Nodes))
+	}
+	if _, err := s.Explain(ctx, "explain select 1"); err == nil || !strings.Contains(err.Error(), "EXPLAIN already") {
+		t.Errorf("explaining an EXPLAIN: %v", err)
+	}
+}
+
+func TestSQLiteSizes(t *testing.T) {
+	d := demoDB(t, Options{})
+	sizes, err := d.Sizes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sizes) < 6 || sizes[0].Name != "order_items" && sizes[0].Name != "orders" {
+		t.Fatalf("%+v", sizes)
+	}
+	for _, r := range sizes {
+		if r.Name == "orders" && (r.Table == 0 || r.Indexes == 0) {
+			t.Errorf("orders: %+v", r)
+		}
+	}
+	if _, _, err := d.Sessions(context.Background(), false); err == nil {
+		t.Error("SQLite listed sessions")
+	}
+}

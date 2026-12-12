@@ -1,0 +1,33 @@
+[
+  {
+    "Plan": {
+      "Node Type": "ModifyTable",
+      "Operation": "Update",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "orders",
+      "Alias": "orders",
+      "Startup Cost": 0.42,
+      "Total Cost": 8.58,
+      "Plan Rows": 0,
+      "Plan Width": 0,
+      "Plans": [
+        {
+          "Node Type": "Index Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "orders_pkey",
+          "Relation Name": "orders",
+          "Alias": "orders",
+          "Startup Cost": 0.42,
+          "Total Cost": 8.58,
+          "Plan Rows": 9,
+          "Plan Width": 10,
+          "Index Cond": "(id < 10)"
+        }
+      ]
+    }
+  }
+]

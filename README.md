@@ -1,8 +1,8 @@
 # quarry
 
 A terminal UI for PostgreSQL, MySQL and SQLite that explains what it shows: an editor that knows your schema, a
-result grid for millions of rows, a schema browser, and soon query plans drawn as trees and live sessions and locks,
-in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
+result grid for millions of rows, a schema browser, query plans that say where the time went and why, and live
+sessions with who blocks whom, in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 
 ![a query, streaming](docs/query.svg)
 
@@ -34,9 +34,22 @@ in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 - **Results stream**: quarry reads rows as you scroll and spills big results to a temporary file, so a SELECT of
   millions of rows needs no LIMIT. Sort (`s`) and filter (`/`, a WHERE condition) run on the server; `f` freezes
   columns; `enter` shows a value in full.
+- **Plan** (`alt+e`): EXPLAIN ANALYZE as a tree, with the time in each step, rows against the planner's estimate,
+  and a card per step that explains it: the scan an index would help, and the one it would not; an estimate a
+  hundred times off, and the CREATE STATISTICS that fixes it; a sort that spilled to disk. Writes are planned, never
+  run.
+
+  ![a plan](docs/plan.svg)
+
+- **Activity**: live sessions, each waiting one under the session that holds its lock, the transaction left open
+  in a console that is behind it, and `c` to cancel or `K` to end. `z` shows the biggest tables with their indexes,
+  dead rows and last vacuum.
+
+  ![who blocks whom](docs/activity.svg)
+
 - **Asks first** before DROP, TRUNCATE, and DELETE or UPDATE without WHERE.
 - **Schema**: tables and views with their size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
-- **Learn**: what pages, B-trees, statistics, sessions and NULL have to do with what you see.
+- **Learn**: what pages, B-trees, statistics, plans, locks, MVCC and VACUUM have to do with what you see.
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
@@ -57,7 +70,8 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-Stage 2 brings the Plan and Activity views; stage 3 editing cells, import and export, schema diff and ER diagrams.
+Stage 3: editing cells (queued, applied as one transaction), import and export (CSV, JSON, Parquet, SQL), schema
+diff with a generated migration, ER diagrams, history and saved queries.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
 private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

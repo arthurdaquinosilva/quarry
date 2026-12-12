@@ -57,14 +57,6 @@ var tabs = []chrome.Tab{
 	{Name: "Learn"},
 }
 
-// What the views of later stages will show; the placeholders say so.
-var plans = map[tab]string{
-	tabPlan: "EXPLAIN ANALYZE drawn as a tree of cards: where the time goes, where the planner's row " +
-		"estimates were wrong, and why it chose a sequential scan over an index.",
-	tabActivity: "Live sessions, running queries and locks, like pulse for the database: who is blocking " +
-		"whom, how long each query has run, and the option to cancel it.",
-}
-
 // Options configure the UI.
 type Options struct {
 	Version string
@@ -118,7 +110,9 @@ type Model struct {
 	qi      int // the active query tab
 	nextID  int
 
-	schema schemaView
+	schema   schemaView
+	plan     planState
+	activity activityState
 
 	question *question
 	prompt   *prompt
@@ -176,8 +170,19 @@ func (m Model) tick() tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// Update implements tea.Model.
+// Update implements tea.Model. Whatever the message, the Activity view
+// reads the server again when it shows and its list is old.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	mm, ok := next.(Model)
+	if !ok || !mm.activityDue() {
+		return next, cmd
+	}
+	mm, load := mm.loadActivity()
+	return mm, tea.Batch(cmd, load)
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
@@ -205,6 +210,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case scriptMsg:
 		return m.updateScript(msg)
+	case planMsg:
+		return m.updatePlan(msg)
+	case activityMsg, activityTickMsg, signalMsg:
+		return m.updateActivity(msg)
 	case sessionMsg, runMsg, rowsMsg, cancelMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:
@@ -308,6 +317,9 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if q := m.q(); m.tab == tabQuery && (q.running || q.res != nil && !q.res.Done()) {
 			return m.queryKey(msg)
 		}
+		if m.tab == tabPlan && m.plan.running && !m.showsPicker() {
+			return m.planKey(msg)
+		}
 		return m, tea.Quit
 	case "?":
 		m.help, m.helpOff = true, 0
@@ -330,6 +342,10 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.queryKey(msg)
 	case tabSchema:
 		return m.schemaKey(msg)
+	case tabPlan:
+		return m.planKey(msg)
+	case tabActivity:
+		return m.activityKey(msg)
 	case tabLearn:
 		var cmd tea.Cmd
 		m.learn, cmd = m.learn.Update(msg)
@@ -388,8 +404,10 @@ func (m Model) View() string {
 		body, hints = m.queryView(bw, bh)
 	case m.tab == tabSchema:
 		body, hints = m.schemaView(bw, bh)
-	default:
-		body = m.placeholder(bw, bh)
+	case m.tab == tabPlan:
+		body, hints = m.planView(bw, bh)
+	case m.tab == tabActivity:
+		body, hints = m.activityView(bw, bh)
 	}
 	footer := chrome.Footer(hints, m.noteText(), m.w)
 	switch {
@@ -411,13 +429,6 @@ func (m Model) noteText() string {
 	return style.S.Muted.Render(m.note)
 }
 
-// placeholder stands in for views not built yet.
-func (m Model) placeholder(w, h int) string {
-	body := []string{style.S.Big.Render("Coming next"), ""}
-	body = append(body, strings.Split(style.S.Subtle.Width(widget.CardInner(w)).Render(plans[m.tab]), "\n")...)
-	return widget.Card(tabs[m.tab].Name, "", body, w, h, true)
-}
-
 // Close frees the database: main calls it when the program ends.
 func (m Model) Close() {
 	m.closeAll()
@@ -426,7 +437,7 @@ func (m Model) Close() {
 // showsPicker reports whether the view shows the connections list: on
 // the views that need a database, until one is open, and on ctrl+o.
 func (m Model) showsPicker() bool {
-	return !m.help && (m.tab == tabQuery || m.tab == tabSchema) && (m.picking || m.state != connected)
+	return !m.help && m.tab != tabLearn && (m.picking || m.state != connected)
 }
 
 // WithNote starts the model with a note in the footer: a problem found

@@ -5,12 +5,31 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+- Plan view: `alt+e` (or `f7`) explains the statement under the cursor, in its tab's session. A statement that reads
+  runs as EXPLAIN ANALYZE (with BUFFERS in PostgreSQL); one that writes is only planned, so nothing changes. The
+  steps are drawn as a tree with the time spent in each alone, rows against the planner's estimate, and a card per
+  step that says what it does and what its numbers mean: the scan an index would help and the one it would not,
+  estimates ten times off (with ANALYZE or CREATE STATISTICS as the cure), sorts and hashes spilled to disk,
+  inner loops run once per row, heap fetches a VACUUM would save, parallel workers. Reads PostgreSQL's JSON plans,
+  MySQL's EXPLAIN ANALYZE and tree format (and its classic table for UPDATE and DELETE), and SQLite's EXPLAIN QUERY
+  PLAN. The parsers are fuzzed.
+- Activity view: the server's sessions, refreshed every two seconds, each waiting session drawn under the one
+  holding its lock, with how long it has run or sat idle in a transaction, what it waits on, and what that means.
+  `c` cancels a session's statement and `K` ends it, after asking. `z` lists the biggest tables with their indexes,
+  rows, dead rows and last vacuum. PostgreSQL (pg_stat_activity, pg_blocking_pids) and MySQL (processlist,
+  innodb_trx, performance_schema lock waits); for SQLite, the file's tables and indexes from dbstat.
+- Learn: reading a plan; locks and who waits for whom; MVCC, dead rows and VACUUM.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
 - Run a whole script (`alt+r` or `f6`): statement by statement in the tab's session, with progress, stopping at the
   first error (marked in the editor) or on `ctrl+c`. It asks once when any statement destroys data or writes to
   production, and a read-only connection refuses a script that writes.
+- `SQLITE_BUSY` explains the lock: an unfinished read in another tab, in rollback-journal mode.
 - Saved connections in `~/.config/quarry/connections.toml`, listed when quarry starts without one (`ctrl+o` brings
   the list back; `a` adds one, `e` edits the file). Each has an environment: production shows in red in the header and
   asks before every write.
@@ -36,5 +55,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.1.0

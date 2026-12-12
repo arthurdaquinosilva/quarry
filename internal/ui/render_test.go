@@ -30,8 +30,8 @@ func keyMsg(k string) tea.KeyMsg {
 		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
 		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace, "f6": tea.KeyF6,
 	}
-	if k == "alt+r" {
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}, Alt: true}
+	if strings.HasPrefix(k, "alt+") && len(k) == 5 {
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k[4])}, Alt: true}
 	}
 	if t, ok := named[k]; ok {
 		if t == tea.KeySpace {
@@ -175,6 +175,10 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["script"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1), (2); update s set x = x + 1; select * from s;", "alt+r")
 	states["script-done"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1), (2); update s set x = x + 1;", "alt+r")
 	states["script-error"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1); selec x from s; select 1;", "alt+r")
+	states["plan"] = press(demoModel(t, 120, 40), "type:select c.name, count(*) from orders o join customers c on c.id = o.customer_id group by c.name order by 2 desc;", "alt+e")
+	states["plan-error"] = press(demoModel(t, 120, 40), "type:select nope from orders;", "alt+e")
+	states["sizes"] = press(demoModel(t, 120, 40), "esc", "4")
+	states["sessions"] = sessionsModel(t)
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
 	for _, theme := range style.Names() {
 		frametest.WithTheme(t, theme, termenv.TrueColor)
