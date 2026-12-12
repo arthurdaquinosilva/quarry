@@ -63,7 +63,7 @@ frames: ## print every view at every size
 	TUIKIT_DUMP=1 go test ./internal/ui -run TestFramesFitTerminal -count=1 -v
 
 fuzz: ## run every fuzz target for FUZZTIME each (default 30s)
-	@for pkg in ./internal/conn ./internal/sqltext ./internal/safe ./internal/spill ./internal/complete ./internal/profile ./internal/plan; do \
+	@for pkg in ./internal/conn ./internal/sqltext ./internal/safe ./internal/spill ./internal/complete ./internal/profile ./internal/plan ./internal/history; do \
 		for t in $$(go test -list '^Fuzz' $$pkg | grep '^Fuzz'); do \
 			echo "== $$pkg $$t"; go test $$pkg -run '^$$' -fuzz "^$$t\$$" -fuzztime $(FUZZTIME) || exit 1; \
 		done; \

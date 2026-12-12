@@ -16,6 +16,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
 	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/demo"
+	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/ui"
 	"github.com/arthurdaquinosilva/tuikit/style"
@@ -128,7 +129,8 @@ func main() {
 		os.Exit(runDoctor(*start, urlPassword))
 	}
 
-	opts := ui.Options{Version: version, Start: start, Profiles: saved, ProfilesPath: path}
+	opts := ui.Options{Version: version, Start: start, Profiles: saved, ProfilesPath: path,
+		History: history.Open(history.StatePath()), SavedDir: history.SavedDir()}
 	opts.Open = func(ctx context.Context, p profile.Profile, pw string) (*connect.Conn, error) {
 		if pw == "" && start != nil && p == *start {
 			pw = urlPassword

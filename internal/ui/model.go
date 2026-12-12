@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/secret"
@@ -71,6 +73,10 @@ type Options struct {
 	Open func(ctx context.Context, p profile.Profile, password string) (*connect.Conn, error)
 	// Keychain keeps passwords; the system's when nil.
 	Keychain secret.Store
+	// History records the statements run, when set; SavedDir holds the
+	// queries saved by name.
+	History  *history.Store
+	SavedDir string
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration
@@ -110,6 +116,7 @@ type Model struct {
 	qi      int // the active query tab
 	nextID  int
 
+	hist     *histPicker // the history list, while it shows
 	schema   schemaView
 	plan     planState
 	activity activityState
@@ -208,6 +215,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.tick()
 		}
 		return m, nil
+	case noteMsg:
+		m.note, m.noteErr = msg.text, msg.err
+		return m, nil
 	case scriptMsg:
 		return m.updateScript(msg)
 	case planMsg:
@@ -241,7 +251,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // typing reports whether keys go to the editor or a prompt, so that
 // letters and digits are text rather than commands.
 func (m Model) typing() bool {
-	return m.prompt != nil || (!m.help && !m.picking && m.tab == tabQuery && m.state == connected && m.q().focus == focusEditor)
+	return m.prompt != nil || m.hist != nil || (!m.help && !m.picking && m.tab == tabQuery && m.state == connected && m.q().focus == focusEditor)
 }
 
 func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -274,6 +284,19 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	m.note = ""
+	if m.hist != nil && m.tab == tabQuery && !m.help && !m.showsPicker() {
+		if k == "ctrl+c" {
+			m.hist = nil
+			return m, nil
+		}
+		if !strings.HasPrefix(k, "alt+") || k == "alt+h" {
+			if k == "alt+h" {
+				m.hist = nil
+				return m, nil
+			}
+			return m.histKey(msg)
+		}
+	}
 	if m.help {
 		switch k {
 		case "?", "esc", "h", "q":
@@ -400,6 +423,8 @@ func (m Model) View() string {
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("tab", "next view"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	case m.showsPicker():
 		body, hints = m.pickerView(bw, bh)
+	case m.tab == tabQuery && m.hist != nil:
+		body, hints = m.historyView(bw, bh)
 	case m.tab == tabQuery:
 		body, hints = m.queryView(bw, bh)
 	case m.tab == tabSchema:
@@ -414,7 +439,7 @@ func (m Model) View() string {
 	case m.question != nil:
 		footer = chrome.Question(m.question.msg, m.w)
 	case m.prompt != nil:
-		footer = chrome.Prompt(m.prompt.label, m.prompt.in.View(), m.w)
+		footer = chrome.Prompt(m.prompt.label, inputView(m.prompt.in), m.w)
 	}
 	return chrome.Screen{Header: m.header(), Body: body, Footer: footer}.Render(m.w, m.h)
 }
@@ -445,4 +470,27 @@ func (m Model) showsPicker() bool {
 func (m Model) WithNote(note string, isErr bool) Model {
 	m.note, m.noteErr = note, isErr
 	return m
+}
+
+// staticCursor stops text inputs' cursors blinking: tests set it, as a
+// blink is a timer that would hold up every keystroke.
+var staticCursor bool
+
+// inputView draws in with the theme's styles, taken when drawn so that a
+// change of theme applies: the library's placeholder is a fixed grey.
+func inputView(in textinput.Model) string {
+	in.PlaceholderStyle = style.S.Muted
+	in.TextStyle = style.S.Text
+	in.PromptStyle = style.S.Text
+	in.Cursor.TextStyle = style.S.Text
+	return in.View()
+}
+
+// newInput is a text input for the footer or a list's filter.
+func newInput() textinput.Model {
+	in := textinput.New()
+	if staticCursor {
+		in.Cursor.SetMode(cursor.CursorStatic)
+	}
+	return in
 }

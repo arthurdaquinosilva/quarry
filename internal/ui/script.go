@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
@@ -181,6 +182,26 @@ func (m Model) updateScript(msg scriptMsg) (Model, tea.Cmd) {
 	sr := q.script
 	sr.steps, sr.took = msg.steps, msg.took
 	q.running = false
+	var recs []tea.Cmd
+	for _, st := range msg.steps {
+		rows := int64(-1)
+		if st.counted {
+			rows = st.affected
+		}
+		recs = append(recs, m.record(history.Entry{SQL: st.text, Ms: float64(st.took) / float64(time.Millisecond), Rows: rows}))
+	}
+	if msg.err != nil && msg.at < len(sr.stmts) && msg.err != errStopped {
+		recs = append(recs, m.record(history.Entry{SQL: sr.stmts[msg.at].Text, Rows: -1, Err: msg.err.Error()}))
+	}
+	if msg.res != nil {
+		recs = append(recs, m.record(history.Entry{SQL: sr.stmts[len(sr.stmts)-1].Text, Rows: -1}))
+	}
+	m, cmd := m.finishScript(q, msg)
+	return m, tea.Batch(append(recs, cmd)...)
+}
+
+func (m Model) finishScript(q *queryTab, msg scriptMsg) (Model, tea.Cmd) {
+	sr := q.script
 	if msg.err != nil {
 		q.err = msg.err
 		q.ran = sr.stmts[msg.at]

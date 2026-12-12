@@ -13,6 +13,7 @@ import (
 
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/editor"
+	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
@@ -290,19 +291,26 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		q.running = false
+		entry := history.Entry{SQL: q.ran.Text, Ms: float64(time.Since(q.started)) / float64(time.Millisecond), Rows: -1}
 		if msg.err != nil {
 			q.err = msg.err
+			entry.Err = msg.err.Error()
+			rec := m.record(entry)
 			if db.IsConnLost(msg.err) {
-				return m.lost(q)
+				mm, cmd := m.lost(q)
+				return mm, tea.Batch(cmd, rec)
 			}
 			if pos := db.ErrorPosition(msg.err); pos > 0 && q.base == q.ran.Text {
 				// The position counts characters of the statement.
 				q.errAt = q.ran.Start + len(string([]rune(q.ran.Text)[:min(pos-1, len([]rune(q.ran.Text)))]))
 			}
-			return m, nil
+			return m, rec
 		}
 		q.res = msg.res
-		var cmds []tea.Cmd
+		if n, ok := q.res.Affected(); ok {
+			entry.Rows = n
+		}
+		cmds := []tea.Cmd{m.record(entry)}
 		if len(q.res.Columns) > 0 {
 			q.focus = focusGrid
 			cmds = append(cmds, waitRows(q.id, q.res))
@@ -391,6 +399,10 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "alt+e", "f7":
 		return m.explainCurrent()
+	case "alt+h":
+		return m.openHistory()
+	case "alt+s":
+		return m.saveQuery()
 	case "alt+r", "f6":
 		if q.running {
 			m.note = "a statement is running: ctrl+c cancels it"
@@ -599,7 +611,7 @@ func (m Model) askFilter(q *queryTab) (Model, tea.Cmd) {
 		m.note, m.noteErr = "only the rows of a SELECT can be filtered", true
 		return m, nil
 	}
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = ""
 	in.Placeholder = "status = 'paid' and total_cents > 10000"
 	in.SetValue(q.filter)
