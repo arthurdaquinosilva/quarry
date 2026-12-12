@@ -20,15 +20,19 @@ import (
 	"github.com/arthurdaquinosilva/tuikit/widget"
 )
 
-// The logo: "quarry" drawn two rows tall with half blocks, shaded from
-// purple into pink: pulse has the theme's blue-to-purple, harbor its
+// The logo: "quarry" drawn two rows tall with half blocks, in purple
+// leaning to pink: pulse has the theme's blue-to-purple, harbor its
 // blues, grove its greens.
 var logo = chrome.Logo{
 	Rows: [2][]string{
 		{"█▀█", "█ █", "▄▀█", "█▀█", "█▀█", "█▄█"},
 		{"▀▀█", "█▄█", "█▀█", "█▀▄", "█▀▄", " █ "},
 	},
-	Colors: func() []lipgloss.Color { return []lipgloss.Color{style.C.Purple, style.C.Purple, style.C.Pink} },
+	Colors: func() []lipgloss.Color {
+		// Only a touch of pink at the end: a quarter of the way from
+		// purple to it.
+		return []lipgloss.Color{style.C.Purple, style.Ramp(5, style.C.Purple, style.C.Pink)[1]}
+	},
 }
 
 type tab int
@@ -295,7 +299,7 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		return m, tea.Quit
 	case "ctrl+c":
-		if m.tab == tabQuery && m.q().running {
+		if q := m.q(); m.tab == tabQuery && (q.running || q.res != nil && !q.res.Done()) {
 			return m.queryKey(msg)
 		}
 		return m, tea.Quit

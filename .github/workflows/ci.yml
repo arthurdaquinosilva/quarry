@@ -1,0 +1,144 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1" # weekly: new Go vulnerabilities, longer fuzzing
+
+permissions:
+  contents: read
+
+env:
+  # tuikit is a private module: fetch it from GitHub directly, with a
+  # read-only deploy key, instead of the public module proxy.
+  GOPRIVATE: github.com/arthurdaquinosilva/*
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -race ./...
+      - name: build
+        run: make build && ./bin/quarry --version
+
+  # The same tests against real servers: the oldest and newest versions
+  # quarry supports.
+  live:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - postgres: "13"
+            mysql: "8.0"
+          - postgres: "17"
+            mysql: "8.4"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env:
+          POSTGRES_PASSWORD: quarry-test
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: quarry-test
+          MYSQL_DATABASE: shop
+        ports: ["53306:3306"]
+        options: --health-cmd "mysqladmin ping -pquarry-test" --health-interval 2s --health-retries 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: test against PostgreSQL ${{ matrix.postgres }} and MySQL ${{ matrix.mysql }}
+        env:
+          QUARRY_PG: postgres://postgres:quarry-test@localhost:55432/postgres?sslmode=disable
+          QUARRY_MYSQL: mysql://root:quarry-test@localhost:53306/shop
+        run: go test -race ./... -run Live -count=1 -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - name: man page
+        run: sudo apt-get install -y mandoc >/dev/null && mandoc -T lint -W warning docs/quarry.1
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # The newest patch release: govulncheck reports standard-library
+          # issues fixed in it, which is what releases are built with.
+          go-version: stable
+          check-latest: true
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: fuzz every parser
+        run: make fuzz FUZZTIME=${{ github.event_name == 'schedule' && '5m' || '15s' }}
+      - name: keep failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-corpus
+          path: internal/*/testdata/fuzz
+
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/tuikit
+        with:
+          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
+      - name: cross-compile every release binary, static
+        run: make dist

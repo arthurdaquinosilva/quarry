@@ -7,13 +7,16 @@ FUZZTIME ?= 30s
 # credentials rather than the public module proxy.
 export GOPRIVATE ?= github.com/arthurdaquinosilva/*
 
-.PHONY: build run demo check test lint frames fuzz live live-down screenshots
+PREFIX  ?= /usr/local
+MANDIR  ?= $(PREFIX)/share/man/man1
+
+.PHONY: build run demo check test lint frames fuzz live live-down screenshots dist install
 
 # Test servers for make live, in Docker (colima on macOS).
 PG_URL    ?= postgres://postgres:quarry-test@localhost:55432/postgres
 MYSQL_URL ?= mysql://root:quarry-test@localhost:53306/shop
 
-build:
+build: ## build bin/quarry
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/quarry
 
 run: build
@@ -30,8 +33,31 @@ check: ## gofmt + vet + tests
 test:
 	go test ./...
 
-lint: ## staticcheck
+lint: ## staticcheck, govulncheck and the man page
 	go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+	mandoc -T lint -W warning docs/quarry.1
+
+dist: ## release binaries: static Linux and macOS, amd64 and arm64
+	rm -rf dist && mkdir -p dist
+	@for os in linux darwin; do for arch in amd64 arm64; do \
+		echo "dist/$(BINARY)-$$os-$$arch"; \
+		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/$(BINARY)-$$os-$$arch ./cmd/quarry || exit 1; \
+	done; done
+	cd dist && shasum -a 256 $(BINARY)-* > SHA256SUMS
+	@ls -lh dist
+
+# install never builds as root: under sudo, go may not be on the PATH and
+# root cannot fetch the private tuikit with your credentials. Build with
+# make first, as yourself.
+install: ## install the binary and man page under $(PREFIX): make, then sudo make install
+	@if [ "$$(id -u)" != 0 ]; then $(MAKE) --no-print-directory build; \
+	elif [ ! -x bin/$(BINARY) ]; then \
+		echo "bin/$(BINARY) is not built: run make first, as yourself (not with sudo), then sudo make install"; exit 1; \
+	fi
+	install -d $(PREFIX)/bin $(MANDIR)
+	install -m 0755 bin/$(BINARY) $(PREFIX)/bin/$(BINARY)
+	install -m 0644 docs/quarry.1 $(MANDIR)/quarry.1
 
 frames: ## print every view at every size
 	TUIKIT_DUMP=1 go test ./internal/ui -run TestFramesFitTerminal -count=1 -v

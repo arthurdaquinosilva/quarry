@@ -2,6 +2,8 @@ module github.com/arthurdaquinosilva/quarry
 
 go 1.26.0
 
+toolchain go1.27.5
+
 require (
 	github.com/arthurdaquinosilva/tuikit v0.6.0
 	github.com/charmbracelet/bubbles v1.0.1

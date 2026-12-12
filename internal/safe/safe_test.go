@@ -35,7 +35,7 @@ func TestLine(t *testing.T) {
 
 // Nothing Line returns can steer a terminal.
 func FuzzLine(f *testing.F) {
-	for _, s := range []string{"\x1b]0;title\x07", "\x9b31m", "a⁦b", "\xc3"} {
+	for _, s := range []string{"\x1b]0;title\x07", "\x9b31m", "a\u2066b", "\xc3"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

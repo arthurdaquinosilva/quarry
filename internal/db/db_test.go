@@ -149,6 +149,34 @@ func TestStreamAndCancel(t *testing.T) {
 	}
 }
 
+// Stop ends fetching, keeps the rows that came, and leaves the session
+// usable.
+func TestStopKeepsRows(t *testing.T) {
+	d := demoDB(t, Options{})
+	ctx := context.Background()
+	s, _ := d.Session(ctx)
+	defer s.Close()
+	r, err := s.Run(ctx, "select * from order_items a cross join order_items b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, r, FirstBatch)
+	r.Stop()
+	if !r.Done() || !r.Stopped() || r.Len() != FirstBatch || r.Err() != nil {
+		t.Fatalf("after Stop: done %v stopped %v len %d err %v", r.Done(), r.Stopped(), r.Len(), r.Err())
+	}
+	if row, err := r.Row(FirstBatch - 1); err != nil || len(row) != 8 {
+		t.Errorf("last row kept: %v %v", row, err)
+	}
+	r.Want(-1) // asking for more after a stop does nothing
+	if r.Len() != FirstBatch {
+		t.Error("rows arrived after Stop")
+	}
+	if _, err := s.Run(ctx, "select 1"); err != nil {
+		t.Error("session dead after Stop:", err)
+	}
+}
+
 func TestHostileValuesAreSafe(t *testing.T) {
 	d := demoDB(t, Options{})
 	s, _ := d.Session(context.Background())
