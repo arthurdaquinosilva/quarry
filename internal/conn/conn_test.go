@@ -79,3 +79,22 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestURLDropsPassword(t *testing.T) {
+	for in, want := range map[string]string{
+		"postgres://app:hunter2@db:5432/shop?sslmode=require&password=x": "postgres://app@db:5432/shop?sslmode=require",
+		"mysql://root@localhost/crm":                                     "mysql://root@localhost/crm",
+		"app.db":                                                         "sqlite:app.db",
+	} {
+		tg, err := Parse(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tg.URL(); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+		if again, _ := Parse(tg.URL()); again.String() != tg.String() || again.HasPass {
+			t.Errorf("%s does not read back", tg.URL())
+		}
+	}
+}

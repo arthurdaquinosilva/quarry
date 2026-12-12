@@ -145,3 +145,23 @@ func (t Target) HostPort() (string, string) {
 	}
 	return strings.Trim(h, "[]"), def
 }
+
+// URL writes the target back as a connection string, without a password.
+func (t Target) URL() string {
+	if t.Driver == SQLite {
+		return "sqlite:" + t.Database
+	}
+	u := url.URL{Scheme: string(t.Driver), Host: t.Host, Path: "/" + t.Database}
+	if t.Database == "" {
+		u.Path = ""
+	}
+	if t.User != "" {
+		u.User = url.User(t.User)
+	}
+	q := url.Values{}
+	for k, v := range t.Params {
+		q.Set(k, v)
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}

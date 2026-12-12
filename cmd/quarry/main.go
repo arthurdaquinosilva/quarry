@@ -14,33 +14,55 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
-	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/demo"
+	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/ui"
 	"github.com/arthurdaquinosilva/tuikit/style"
 )
 
 var version = "dev"
 
-func main() {
-	theme := flag.String("theme", "", "colour `theme`: "+strings.Join(style.Names(), ", ")+" (default dark; mono under NO_COLOR)")
-	readOnly := flag.Bool("read-only", false, "refuse every statement that writes, and ask the server to refuse them too")
-	demoDB := flag.Bool("demo", false, "open a made-up shop database (SQLite, in a temporary folder)")
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), `usage: quarry [flags] [database]
+const usage = `usage: quarry [flags] [connection]
+       quarry doctor [flags] connection
 
-database is a connection string or a SQLite file:
-  postgres://user@host:5432/db?sslmode=require   mysql://user@host:3306/db?tls=true
+connection is the name of a saved connection, a connection string or a
+SQLite file:
+  shop-prod
+  postgres://user@host:5432/db?sslmode=verify-full
+  mysql://user@host:3306/db?tls=true
   sqlite:app.db   app.db
-Put passwords in PGPASSWORD, ~/.pgpass or MYSQL_PWD rather than on the command
-line, where other users can see them in the process list.
+Without one, quarry lists the saved connections, from
+  %s
+
+Leave passwords out of connection strings, where other users can see them
+in the process list: quarry asks, and keeps a saved connection's password
+in the system keychain. PGPASSWORD, ~/.pgpass and MYSQL_PWD work too.
+
+quarry doctor checks each step of connecting (the name, the tunnel, the
+port, the password, TLS, the login) and says which one fails, and why.
 
 flags:
-`)
-		flag.PrintDefaults()
+`
+
+func main() {
+	fs := flag.NewFlagSet("quarry", flag.ExitOnError)
+	theme := fs.String("theme", "", "colour `theme`: "+strings.Join(style.Names(), ", ")+" (default dark; mono under NO_COLOR)")
+	readOnly := fs.Bool("read-only", false, "refuse every statement that writes, and ask the server to refuse them too")
+	env := fs.String("env", "", "the connection's `environment`: production, staging, development or local; production asks before every write")
+	ssh := fs.String("ssh", "", "reach the database through an SSH tunnel to `user@host[:port]`")
+	demoDB := fs.Bool("demo", false, "open a made-up shop database (SQLite, in a temporary folder)")
+	showVersion := fs.Bool("version", false, "print the version and exit")
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), usage, profile.Path())
+		fs.PrintDefaults()
 	}
-	flag.Parse()
+	args := os.Args[1:]
+	doctor := len(args) > 0 && args[0] == "doctor"
+	if doctor {
+		args = args[1:]
+	}
+	fs.Parse(args)
 	if *showVersion {
 		fmt.Println("quarry", version)
 		return
@@ -48,34 +70,76 @@ flags:
 	if err := style.Configure(*theme); err != nil {
 		fail(2, err)
 	}
-	opts := ui.Options{Version: version}
-	var dbOpts db.Options
-	dbOpts.ReadOnly = *readOnly
-	var target string
+	path := profile.Path()
+	saved, loadErr := profile.Load(path)
+
+	var start *profile.Profile
+	var urlPassword string
 	switch {
 	case *demoDB:
-		path, cleanup, err := demo.Temp()
+		file, cleanup, err := demo.Temp()
 		if err != nil {
 			fail(1, fmt.Errorf("making the demo database: %w", err))
 		}
 		defer cleanup()
-		target = "sqlite:" + path
-	case flag.NArg() > 0:
-		target = flag.Arg(0)
-	}
-	if target != "" {
-		t, err := conn.Parse(target)
-		if err != nil {
-			fail(2, err)
+		start = &profile.Profile{URL: "sqlite:" + file, Env: profile.Local, Password: profile.None}
+	case fs.NArg() > 0:
+		arg := fs.Arg(0)
+		if p, ok := profile.Find(saved, arg); ok {
+			start = &p
+		} else {
+			if loadErr != nil && !strings.ContainsAny(arg, ":/.") {
+				fail(2, loadErr)
+			}
+			t, err := conn.Parse(arg)
+			if err != nil {
+				if !strings.ContainsAny(arg, ":/.") && len(saved) > 0 {
+					fail(2, fmt.Errorf("no saved connection called %q (%s)", arg, path))
+				}
+				fail(2, err)
+			}
+			if t.HasPass {
+				fmt.Fprintln(os.Stderr, "quarry: the connection string holds a password, which other users can see in the process list; leave it out and quarry will ask")
+				urlPassword = conn.Password(arg)
+			}
+			p := profile.Defaults(profile.Profile{URL: t.URL(), Password: profile.FromEnv})
+			if t.Driver == conn.SQLite {
+				p.Password = profile.None
+			}
+			start = &p
 		}
-		if t.HasPass {
-			fmt.Fprintln(os.Stderr, "quarry: the connection string holds a password, which other users can see in the process list; prefer PGPASSWORD, ~/.pgpass or MYSQL_PWD")
-		}
-		dbOpts.Password = conn.Password(target)
-		opts.Target = &t
-		opts.Open = func(ctx context.Context) (*db.DB, error) { return db.Open(ctx, t, dbOpts) }
 	}
-	m, err := tea.NewProgram(ui.New(opts), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	if start != nil {
+		if *env != "" {
+			start.Env = profile.Env(strings.ToLower(*env))
+			if !profile.Valid(start.Env) {
+				fail(2, fmt.Errorf("--env is production, staging, development or local"))
+			}
+		}
+		if *ssh != "" {
+			start.SSH = *ssh
+		}
+		start.ReadOnly = start.ReadOnly || *readOnly
+	}
+	if doctor {
+		if start == nil {
+			fail(2, fmt.Errorf("doctor checks a connection: quarry doctor <name or connection string>"))
+		}
+		os.Exit(runDoctor(*start, urlPassword))
+	}
+
+	opts := ui.Options{Version: version, Start: start, Profiles: saved, ProfilesPath: path}
+	opts.Open = func(ctx context.Context, p profile.Profile, pw string) (*connect.Conn, error) {
+		if pw == "" && start != nil && p == *start {
+			pw = urlPassword
+		}
+		return connect.Open(ctx, p, pw)
+	}
+	model := ui.New(opts)
+	if loadErr != nil {
+		model = model.WithNote(loadErr.Error(), true)
+	}
+	m, err := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	if fm, ok := m.(ui.Model); ok {
 		fm.Close()
 	}

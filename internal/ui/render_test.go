@@ -14,8 +14,10 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
-	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/demo"
+	"github.com/arthurdaquinosilva/quarry/internal/profile"
+	"github.com/arthurdaquinosilva/quarry/internal/secret"
 	"github.com/arthurdaquinosilva/tuikit/frametest"
 	"github.com/arthurdaquinosilva/tuikit/style"
 )
@@ -25,7 +27,7 @@ func keyMsg(k string) tea.KeyMsg {
 	named := map[string]tea.KeyType{
 		"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "up": tea.KeyUp, "down": tea.KeyDown,
 		"left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "backspace": tea.KeyBackspace,
-		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt,
+		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
 		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace,
 	}
 	if t, ok := named[k]; ok {
@@ -117,9 +119,18 @@ func TestMain(m *testing.M) {
 
 // demoModel is quarry connected to the demo database, w×h.
 func demoModel(t testing.TB, w, h int) tea.Model {
-	tg := demoTarget(t)
-	var m tea.Model = New(Options{Version: "test", Target: tg, Tick: -1,
-		Open: func(ctx context.Context) (*db.DB, error) { return db.Open(ctx, *tg, db.Options{}) }})
+	return demoModelAs(t, w, h, demoProfile(t))
+}
+
+// demoProfile is the demo database as a connection named on the command
+// line.
+func demoProfile(t testing.TB) profile.Profile {
+	return profile.Defaults(profile.Profile{URL: demoTarget(t).URL()})
+}
+
+// demoModelAs is quarry connected to the demo database as p.
+func demoModelAs(t testing.TB, w, h int, p profile.Profile) tea.Model {
+	var m tea.Model = New(Options{Version: "test", Start: &p, Tick: -1, Keychain: &secret.Memory{}})
 	m, _ = m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	m = drive(m, m.Init())
 	if m.(Model).state != connected {
@@ -131,20 +142,20 @@ func demoModel(t testing.TB, w, h int) tea.Model {
 
 func frame(m tea.Model) string { return ansi.Strip(m.View()) }
 
-func target(s string) *conn.Target {
-	t, err := conn.Parse(s)
-	if err != nil {
-		panic(err)
-	}
-	return &t
-}
-
 // Every view must fill every terminal size exactly, in every theme.
 func TestFramesFitTerminal(t *testing.T) {
-	failing := func(context.Context) (*db.DB, error) { return nil, fmt.Errorf("db.internal:5432: connection refused") }
+	failing := func(context.Context, profile.Profile, string) (*connect.Conn, error) {
+		return nil, fmt.Errorf("db.internal:5432: connection refused")
+	}
+	shop := profile.Defaults(profile.Profile{Name: "shop-prod", URL: "postgres://app@db.internal:5432/shop", Env: profile.Production, SSH: "me@bastion"})
+	saved := []profile.Profile{shop, profile.Defaults(profile.Profile{Name: "crm", URL: "mysql://root@localhost/crm", Env: profile.Staging})}
+	fromEnv := shop
+	fromEnv.Password = profile.FromEnv
 	cases := map[string]Options{
-		"failed": {Version: "test", Target: target("postgres://app:pw@db.internal:5432/shop"), Open: failing, Tick: -1},
-		"none":   {Version: "test", Tick: -1},
+		"failed":   {Version: "test", Start: &fromEnv, Profiles: saved, Open: failing, Tick: -1},
+		"password": {Version: "test", Start: &shop, Profiles: saved, Open: failing, Tick: -1, Keychain: &secret.Memory{}},
+		"none":     {Version: "test", Tick: -1},
+		"saved":    {Version: "test", Tick: -1, Profiles: saved},
 	}
 	// A connected model, in the states worth seeing.
 	base := demoModel(t, 120, 40)
@@ -198,7 +209,7 @@ func TestHeader(t *testing.T) {
 	}
 	var none tea.Model = New(Options{})
 	none, _ = none.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
-	if !strings.Contains(frame(none), "not connected") || !strings.Contains(frame(none), "quarry --demo") {
+	if !strings.Contains(frame(none), "not connected") || !strings.Contains(frame(none), "no saved connections") || !strings.Contains(frame(none), "quarry --demo") {
 		t.Errorf("not connected:\n%s", frame(none))
 	}
 }

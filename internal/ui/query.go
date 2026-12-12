@@ -13,6 +13,8 @@ import (
 
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/editor"
+	"github.com/arthurdaquinosilva/quarry/internal/profile"
+	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
 	"github.com/arthurdaquinosilva/tuikit/widget"
@@ -192,10 +194,19 @@ func (m Model) runCurrent() (Model, tea.Cmd) {
 		m.note, m.noteErr = fmt.Sprintf("read-only connection: %s changes the database", info.Verb), true
 		return m, nil
 	}
+	var ask string
 	if info.Danger != "" {
-		verb := info.Verb
+		ask = fmt.Sprintf("%s %s.", info.Verb, info.Danger)
+	}
+	if m.prof.Env == profile.Production && info.Writes {
+		if ask == "" {
+			ask = info.Verb + " writes."
+		}
+		ask = fmt.Sprintf("PRODUCTION (%s): %s", safe.Line(m.prof.Label()), ask)
+	}
+	if ask != "" {
 		m.question = &question{
-			msg: fmt.Sprintf("%s %s. Run it?", verb, info.Danger),
+			msg: ask + " Run it?",
 			yes: func(m Model) (Model, tea.Cmd) { return m.start(m.q(), st, st.Text) },
 		}
 		return m, nil
@@ -225,6 +236,19 @@ func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd)
 		return m, m.tick()
 	}
 	return m, tea.Batch(run(q.id, q.sess, text), m.tick())
+}
+
+// lost opens a new session for q after its connection was lost (the
+// server restarted, a proxy dropped it, an administrator ended it): the
+// statement is not run again, since it may have written, and whatever
+// transaction the session held is gone, which the note says.
+func (m Model) lost(q *queryTab) (Model, tea.Cmd) {
+	if q.sess != nil {
+		q.sess.Close()
+		q.sess = nil
+	}
+	m.note, m.noteErr = "the connection was lost: reconnecting; run the statement again (an open transaction was rolled back)", true
+	return m, m.openSession(q)
 }
 
 func run(id int, s *db.Session, text string) tea.Cmd {
@@ -267,6 +291,9 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 		q.running = false
 		if msg.err != nil {
 			q.err = msg.err
+			if db.IsConnLost(msg.err) {
+				return m.lost(q)
+			}
 			if pos := db.ErrorPosition(msg.err); pos > 0 && q.base == q.ran.Text {
 				// The position counts characters of the statement.
 				q.errAt = q.ran.Start + len(string([]rune(q.ran.Text)[:min(pos-1, len([]rune(q.ran.Text)))]))
@@ -294,6 +321,9 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 			q.row.Scroll(q.res.Len(), m.gridRows())
 		}
 		m.measure(q)
+		if q.res.Done() && db.IsConnLost(q.res.Err()) {
+			return m.lost(q)
+		}
 		if q.res.Done() {
 			if q.toEnd && strings.HasPrefix(m.note, "fetching") {
 				m.note = ""

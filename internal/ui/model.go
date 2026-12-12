@@ -11,8 +11,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/arthurdaquinosilva/quarry/internal/conn"
+	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/profile"
+	"github.com/arthurdaquinosilva/quarry/internal/safe"
+	"github.com/arthurdaquinosilva/quarry/internal/secret"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
 	"github.com/arthurdaquinosilva/tuikit/format"
 	"github.com/arthurdaquinosilva/tuikit/learn"
@@ -65,10 +68,17 @@ var plans = map[tab]string{
 // Options configure the UI.
 type Options struct {
 	Version string
-	Target  *conn.Target // the database to open, if any
-	// Open connects to Target. main builds it with the password, so the
-	// UI never holds one.
-	Open func(ctx context.Context) (*db.DB, error)
+	// Start is the connection to open at once: one named on the command
+	// line, saved or not. Without it quarry shows the saved connections.
+	Start *profile.Profile
+	// Profiles are the saved connections, read from ProfilesPath.
+	Profiles     []profile.Profile
+	ProfilesPath string
+	// Open connects; connect.Open when nil. The password passes through
+	// it and is not kept.
+	Open func(ctx context.Context, p profile.Profile, password string) (*connect.Conn, error)
+	// Keychain keeps passwords; the system's when nil.
+	Keychain secret.Store
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration
@@ -93,10 +103,16 @@ type Model struct {
 	opts    Options
 	learn   viewport.Model
 
-	state   connState
-	db      *db.DB
-	cat     *db.Catalog
-	connErr error
+	state    connState
+	prof     profile.Profile // the connection opened, or being opened
+	conn     *connect.Conn
+	db       *db.DB
+	cat      *db.Catalog
+	connErr  error
+	warn     string // something to know while connecting: no keychain
+	profiles []profile.Profile
+	picking  bool          // the connections list is showing
+	picker   widget.Cursor // its selection
 
 	queries []*queryTab
 	qi      int // the active query tab
@@ -118,48 +134,33 @@ type question struct {
 
 // prompt asks for text in the footer.
 type prompt struct {
-	label string
-	in    textinput.Model
-	done  func(Model, string) (Model, tea.Cmd)
+	label  string
+	in     textinput.Model
+	done   func(Model, string) (Model, tea.Cmd)
+	cancel func(Model) Model // on esc, when set
 }
 
 // New returns the initial model.
 func New(opts Options) Model {
-	m := Model{opts: opts, learn: viewport.New(0, 0)}
+	m := Model{opts: opts, learn: viewport.New(0, 0), profiles: opts.Profiles}
 	m.schema.open = map[string]bool{}
 	m.newQuery("")
-	if opts.Target != nil && opts.Open != nil {
-		m.state = connecting
+	if opts.Start != nil {
+		m.state, m.prof = connecting, *opts.Start
+	} else {
+		m.picking = true
 	}
 	return m
 }
 
+type startMsg struct{}
+
 // Init implements tea.Model.
 func (m Model) Init() tea.Cmd {
 	if m.state == connecting {
-		return m.connect()
+		return func() tea.Msg { return startMsg{} }
 	}
 	return nil
-}
-
-type connectedMsg struct {
-	db  *db.DB
-	cat *db.Catalog
-	err error
-}
-
-func (m Model) connect() tea.Cmd {
-	open := m.opts.Open
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		d, err := open(ctx)
-		if err != nil {
-			return connectedMsg{err: err}
-		}
-		cat, err := d.Catalog(ctx)
-		return connectedMsg{db: d, cat: cat, err: err}
-	}
 }
 
 type tickMsg struct{}
@@ -184,21 +185,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.learn.Width, m.learn.Height = widget.CardInner(bw), widget.CardBody(bh)
 		m.learn.SetContent(learn.Render("What quarry shows, and where the database keeps it.", topics, m.learn.Width))
 		return m, nil
-	case connectedMsg:
-		if msg.err != nil {
-			m.state, m.connErr = failed, msg.err
-			if msg.db != nil {
-				msg.db.Close()
-			}
-			return m, nil
-		}
-		m.state, m.db, m.cat = connected, msg.db, msg.cat
-		m.schema.reset(m.cat)
-		var cmds []tea.Cmd
-		for _, q := range m.queries {
-			cmds = append(cmds, m.openSession(q))
-		}
-		return m, tea.Batch(cmds...)
+	case startMsg:
+		return m.begin(m.prof)
+	case keychainMsg, connectedMsg, editedMsg:
+		return m.updateConn(msg)
 	case catalogMsg:
 		if msg.err != nil {
 			m.note, m.noteErr = msg.err.Error(), true
@@ -240,7 +230,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // typing reports whether keys go to the editor or a prompt, so that
 // letters and digits are text rather than commands.
 func (m Model) typing() bool {
-	return m.prompt != nil || (!m.help && m.tab == tabQuery && m.state == connected && m.q().focus == focusEditor)
+	return m.prompt != nil || (!m.help && !m.picking && m.tab == tabQuery && m.state == connected && m.q().focus == focusEditor)
 }
 
 func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -257,7 +247,11 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.prompt != nil {
 		switch k {
 		case "esc":
+			p := m.prompt
 			m.prompt = nil
+			if p.cancel != nil {
+				m = p.cancel(m)
+			}
 			return m, nil
 		case "enter":
 			p := m.prompt
@@ -291,6 +285,16 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "alt+1", "alt+2", "alt+3", "alt+4", "alt+5": // views, even while typing
 		m.tab = tab(k[4] - '1')
 		return m, nil
+	case "ctrl+o": // the connections, even while typing
+		m.picking = !m.picking || m.state != connected
+		if m.picking {
+			for i, p := range m.list() {
+				if p == m.prof {
+					m.picker.Pos = i
+				}
+			}
+		}
+		return m, nil
 	}
 	if m.typing() {
 		return m.queryKey(msg)
@@ -315,6 +319,9 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.tab = (m.tab + numTabs - 1) % numTabs
 		return m, nil
+	}
+	if m.picking && m.showsPicker() {
+		return m.pickerKey(msg)
 	}
 	switch m.tab {
 	case tabQuery:
@@ -341,8 +348,11 @@ func (m Model) header() chrome.Header {
 			status = append(status, style.S.Subtle.Render("read-only"))
 		}
 	}
-	if t := m.opts.Target; t != nil {
-		status = append(status, style.S.Subtle.Render(t.String()))
+	if m.state != disconnected {
+		status = append(status, style.S.Subtle.Render(safe.Line(m.prof.Label())))
+		if m.prof.Env == profile.Production || m.prof.Env == profile.Staging {
+			status = append(status, envBadge(m.prof.Env))
+		}
 	}
 	switch m.state {
 	case connecting:
@@ -370,8 +380,8 @@ func (m Model) View() string {
 		body = widget.Card("Learn", style.S.Muted.Render(format.Percent(m.learn.ScrollPercent()*100)),
 			strings.Split(m.learn.View(), "\n"), bw, bh, false)
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("tab", "next view"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
-	case m.state != connected && (m.tab == tabQuery || m.tab == tabSchema):
-		body = m.notConnected(bw, bh)
+	case m.showsPicker():
+		body, hints = m.pickerView(bw, bh)
 	case m.tab == tabQuery:
 		body, hints = m.queryView(bw, bh)
 	case m.tab == tabSchema:
@@ -399,35 +409,6 @@ func (m Model) noteText() string {
 	return style.S.Muted.Render(m.note)
 }
 
-// notConnected explains how to connect, or why connecting failed.
-func (m Model) notConnected(w, h int) string {
-	inner := widget.CardInner(w)
-	wrap := func(st lipgloss.Style, s string) []string {
-		return strings.Split(st.Width(inner).Render(s), "\n")
-	}
-	var body []string
-	switch m.state {
-	case connecting:
-		body = append(body, style.S.Big.Render("Connecting…"), "")
-		body = append(body, wrap(style.S.Subtle, m.opts.Target.String())...)
-	case failed:
-		body = append(body, style.FG(colBad()).Bold(true).Render("Could not connect"), "")
-		body = append(body, wrap(style.S.Text, m.connErr.Error())...)
-		body = append(body, "")
-		body = append(body, wrap(style.S.Muted, "Passwords come from PGPASSWORD, ~/.pgpass or MYSQL_PWD; TLS from sslmode= (PostgreSQL) or tls= (MySQL) in the connection string.")...)
-	default:
-		body = append(body, style.S.Big.Render("No database"), "")
-		body = append(body, wrap(style.S.Subtle, "Start quarry with a connection string or a SQLite file:")...)
-		body = append(body, "",
-			"  "+style.S.Text.Render("quarry postgres://user@host:5432/db"),
-			"  "+style.S.Text.Render("quarry mysql://user@host:3306/db"),
-			"  "+style.S.Text.Render("quarry app.db"),
-			"")
-		body = append(body, wrap(style.S.Muted, "Or try quarry --demo: a made-up shop, in SQLite. Passwords belong in PGPASSWORD, ~/.pgpass or MYSQL_PWD, never on the command line.")...)
-	}
-	return widget.Card(tabs[m.tab].Name, "", body, w, h, true)
-}
-
 // placeholder stands in for views not built yet.
 func (m Model) placeholder(w, h int) string {
 	body := []string{style.S.Big.Render("Coming next"), ""}
@@ -437,10 +418,18 @@ func (m Model) placeholder(w, h int) string {
 
 // Close frees the database: main calls it when the program ends.
 func (m Model) Close() {
-	for _, q := range m.queries {
-		q.close()
-	}
-	if m.db != nil {
-		m.db.Close()
-	}
+	m.closeAll()
+}
+
+// showsPicker reports whether the view shows the connections list: on
+// the views that need a database, until one is open, and on ctrl+o.
+func (m Model) showsPicker() bool {
+	return !m.help && (m.tab == tabQuery || m.tab == tabSchema) && (m.picking || m.state != connected)
+}
+
+// WithNote starts the model with a note in the footer: a problem found
+// before it ran, such as a broken connections file.
+func (m Model) WithNote(note string, isErr bool) Model {
+	m.note, m.noteErr = note, isErr
+	return m
 }

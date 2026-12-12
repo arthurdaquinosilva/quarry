@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -10,6 +11,8 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
 	"github.com/arthurdaquinosilva/quarry/internal/demo"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
+	"github.com/arthurdaquinosilva/quarry/internal/tunnel"
+	"github.com/arthurdaquinosilva/quarry/internal/tunnel/sshtest"
 )
 
 // Tests against real servers run when QUARRY_PG and QUARRY_MYSQL name
@@ -92,7 +95,39 @@ func loadShop(t *testing.T, d *DB) string {
 }
 
 func TestLivePostgres(t *testing.T) { testLive(t, liveDB(t, "QUARRY_PG"), "select pg_sleep(30)") }
-func TestLiveMySQL(t *testing.T)    { testLive(t, liveDB(t, "QUARRY_MYSQL"), "select sleep(30)") }
+
+// Both servers through an SSH bastion (in-process), by a name only the
+// bastion resolves, so the tunnel must not look it up here.
+func TestLiveThroughSSH(t *testing.T) {
+	for _, env := range []string{"QUARRY_PG", "QUARRY_MYSQL"} {
+		url := os.Getenv(env)
+		if url == "" {
+			t.Skipf("set %s to test against a real server", env)
+		}
+		srv := sshtest.Start(t)
+		srv.Hosts = map[string]string{"db.behind-bastion.invalid": "127.0.0.1"}
+		home := srv.Home(t, true)
+		sp, _ := tunnel.ParseSpec("tester@127.0.0.1:"+srv.Port(), home)
+		tn, err := tunnel.Open(context.Background(), sp, tunnel.Options{Home: home, AgentSock: "-"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tn.Close()
+		tg, _ := conn.Parse(strings.Replace(url, "localhost", "db.behind-bastion.invalid", 1))
+		d, err := Open(context.Background(), tg, Options{Password: conn.Password(url), Dial: tn.DialContext})
+		if err != nil {
+			t.Fatalf("%s through ssh: %v", env, err)
+		}
+		if _, err := d.Catalog(context.Background()); err != nil {
+			t.Error(err)
+		}
+		d.Close()
+		if len(srv.Dialed) == 0 {
+			t.Errorf("%s: nothing went through the bastion", env)
+		}
+	}
+}
+func TestLiveMySQL(t *testing.T) { testLive(t, liveDB(t, "QUARRY_MYSQL"), "select sleep(30)") }
 
 func testLive(t *testing.T, d *DB, sleep string) {
 	schema := loadShop(t, d)
@@ -177,5 +212,28 @@ func testLive(t *testing.T, d *DB, sleep string) {
 	}
 	if _, err := s.Run(ctx, "select 1"); err != nil {
 		t.Error("session dead after closing a big result:", err)
+	}
+
+	// A session the server ends reports a lost connection, and a new one
+	// works.
+	kill := fmt.Sprintf("select pg_terminate_backend(%d)", s.ID())
+	if d.Dialect == sqltext.MySQL {
+		kill = fmt.Sprintf("kill %d", s.ID())
+	}
+	if _, err := d.pool.ExecContext(ctx, kill); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	_, err = s.Run(ctx, "select 1")
+	if err == nil || !IsConnLost(err) {
+		t.Errorf("after the server ended the session: %v (lost %v)", err, IsConnLost(err))
+	}
+	s2, err := d.Session(ctx)
+	if err != nil {
+		t.Fatal("no new session:", err)
+	}
+	s2.Close()
+	if IsConnLost(fmt.Errorf("syntax error at or near \"selec\"")) {
+		t.Error("a syntax error counted as a lost connection")
 	}
 }

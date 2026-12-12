@@ -8,8 +8,21 @@ in the style of [pulse](https://github.com/arthurdaquinosilva/pulse).
 
 ## What works
 
+- **Saved connections** in `~/.config/quarry/connections.toml`: quarry lists them when started without one, and
+  `quarry shop-prod` opens one. Each names its environment; production shows as `▲ production` in the header, and
+  quarry asks before every statement that writes to it. Passwords live in the system keychain, asked for once.
+  `ssh = "me@bastion"` reaches a database through an SSH tunnel, checking `~/.ssh/known_hosts`.
+
+  ```toml
+  [shop-prod]
+  url = "postgres://app@db.internal:5432/shop?sslmode=verify-full"
+  env = "production"
+  ssh = "me@bastion.example.com"
+  ```
+
+- **`quarry doctor shop-prod`** checks each step of connecting and says which fails, and why.
 - **Connect** to PostgreSQL, MySQL or a SQLite file with pure-Go drivers (one static binary). Passwords come from
-  `PGPASSWORD`, `~/.pgpass` or `MYSQL_PWD` and never reach the screen or an error message. TLS through the usual
+  the keychain, a prompt, `PGPASSWORD`, `~/.pgpass` or `MYSQL_PWD` and never reach the screen or an error message. TLS through the usual
   parameters: `?sslmode=require`, `?tls=true`. `--read-only` refuses writes, and asks the server to refuse them too.
 - **Query**: an editor with SQL highlighting that marks the statement under the cursor; `ctrl+r` runs it, `ctrl+c`
   cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. Each tab is its own session, so `BEGIN`,
@@ -28,7 +41,9 @@ value retitle your terminal (the demo's customer 1337 tries).
 
 ```sh
 make demo                                       # a made-up shop database, in SQLite
+./bin/quarry                                    # pick a saved connection
 ./bin/quarry postgres://me@localhost:5432/shop  # name a database
+./bin/quarry doctor shop-prod                   # why does it not connect?
 ./bin/quarry app.db                             # or a SQLite file
 make check                                      # gofmt, vet, tests
 make live                                       # tests against PostgreSQL and MySQL in Docker
@@ -37,8 +52,7 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-Stage 1 still lacks saved connections with per-environment colours and a warning before writing to production,
-keychain storage, SSH tunnels, and running a whole script. Stage 2 brings the Plan and Activity views; stage 3
+Stage 1 still lacks running a whole script. Stage 2 brings the Plan and Activity views; stage 3
 editing cells, import and export, schema diff and ER diagrams.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
