@@ -5,6 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- History: every statement run, alone or in a script, is kept in `$XDG_STATE_HOME/quarry/history.jsonl` (when, on
+  which connection, how long, rows changed or the error), readable only by you and trimmed as it grows. A statement
+  that may carry a secret (a PASSWORD, IDENTIFIED BY, a URL with a password, a token or key) has its strings masked
+  before it is written. `alt+h` lists saved queries and history, newest first: type to narrow it, `enter` puts the
+  statement in the editor.
+- Saved queries: `alt+s` saves the statement under the cursor by name, as a `.sql` file in
+  `$XDG_CONFIG_HOME/quarry/queries` that you can edit or keep in git; `ctrl+d` in the list deletes one.
+- Export: `x` in the result grid writes the rows, sorted and filtered as shown, and `x` in the schema browser writes
+  a whole table, to `.csv`, `.tsv`, `.json`, `.jsonl`, `.sql` (INSERTs), `.md` or `.parquet`. The statement runs
+  again on a connection of its own so every value is written whole, never the grid's shortened text; rows stream
+  to the file, and a stopped or failed export leaves no half-written file.
+- Import: `i` in the schema browser reads a `.csv`, `.tsv`, `.json`, `.jsonl` or `.parquet` file into the table, its
+  columns matched by name, all rows in one transaction: either the whole file is in, or none of it, and an error
+  says which line failed. Refused on read-only connections; production asks first.
+
+### Fixed
+- Text inputs follow the theme: their placeholder was a fixed grey, even in mono.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

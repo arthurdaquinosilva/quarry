@@ -40,6 +40,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "/", Desc: "filter with a WHERE condition"},
 		{Keys: "f", Desc: "freeze the columns up to this one"},
 		{Keys: "y", Desc: "copy the value"},
+		{Keys: "x", Desc: "export the rows, sorted and filtered as shown: .csv .tsv .json .jsonl .sql .md .parquet"},
 		{Keys: "r", Desc: "run again"},
 		{Keys: "e  i  esc", Desc: "back to the editor"},
 	}},
@@ -61,6 +62,8 @@ var helpGroups = []chrome.Group{
 		{Keys: "d", Desc: "the table's DDL, or its structure"},
 		{Keys: "/", Desc: "find tables by name"},
 		{Keys: "R", Desc: "read the catalog again"},
+		{Keys: "x", Desc: "export the table to a file"},
+		{Keys: "i", Desc: "import a .csv .tsv .json .jsonl or .parquet file into the table, in one transaction"},
 	}},
 }
 
