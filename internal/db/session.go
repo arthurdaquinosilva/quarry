@@ -110,6 +110,7 @@ type Result struct {
 	execed   bool // an exec: affected is the result
 	took     time.Duration
 	first    time.Duration // time to the first row, or to the end
+	paused   time.Duration // time to the rows first asked for, when the rest wait
 	closed   bool          // Close was called: the rows are freed
 	stopping bool          // Stop or Close was called: no more rows will be read
 	cut      bool          // stopped before the rows ended: there were more
@@ -200,6 +201,9 @@ func (r *Result) fetch(stop context.CancelFunc) {
 	for {
 		r.mu.Lock()
 		for !r.stopping && r.store.Len() >= r.want && r.want >= 0 {
+			if r.paused == 0 {
+				r.paused = time.Since(r.Started)
+			}
 			r.mu.Unlock()
 			r.notify()
 			<-r.wake
@@ -321,18 +325,18 @@ func (r *Result) Err() error {
 func (r *Result) Affected() (int64, bool) { return r.affected, r.execed }
 
 // Took is how long the statement ran in all when done; while rows wait
-// to be asked for, how long the first ones took; before then, how long
-// it has run.
+// to be asked for, how long the ones asked for first took; before then,
+// how long it has run.
 func (r *Result) Took() time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
 	case r.done:
 		return r.took
-	case r.first > 0:
-		// Rows came, and the rest wait to be asked for: the clock would
+	case r.paused > 0:
+		// The rows asked for came, and the rest wait: the clock would
 		// otherwise count the time spent reading them.
-		return r.first
+		return r.paused
 	}
 	return time.Since(r.Started)
 }

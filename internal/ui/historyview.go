@@ -16,6 +16,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
+	"github.com/arthurdaquinosilva/tuikit/format"
 	"github.com/arthurdaquinosilva/tuikit/layout"
 	"github.com/arthurdaquinosilva/tuikit/style"
 	"github.com/arthurdaquinosilva/tuikit/widget"
@@ -69,7 +70,7 @@ type noteMsg struct {
 func (m Model) openHistory() (Model, tea.Cmd) {
 	p := &histPicker{find: newInput()}
 	p.find.Prompt = ""
-	p.find.Placeholder = "type to find: words in the statement, the name, the connection"
+	p.find.Placeholder = "words of a statement, a name or a connection"
 	p.find.Focus()
 	if m.opts.SavedDir != "" {
 		p.saved, p.err = history.ListSaved(m.opts.SavedDir)
@@ -245,7 +246,7 @@ func (m Model) saveQuery() (Model, tea.Cmd) {
 func (m Model) historyView(w, h int) (string, []string) {
 	p := m.hist
 	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("enter", "to the editor"), chrome.Hint("ctrl+d", "delete saved"), chrome.Hint("esc", "close")}
-	lw := max(40, w/2)
+	lw := max(40, w*3/5)
 	if w-lw < 30 {
 		lw = w
 	}
@@ -363,7 +364,7 @@ func (m Model) histCard(w, h int) string {
 	}
 	var lines []string
 	for _, l := range strings.Split(strings.TrimRight(it.sql(), "\n"), "\n") {
-		lines = append(lines, layout.Fit(safe.Line(strings.ReplaceAll(l, "\t", "    ")), inner))
+		lines = append(lines, format.Wrap(safe.Line(strings.ReplaceAll(l, "\t", "    ")), inner)...)
 	}
 	body = append(body, editor.Highlight(strings.Join(lines, "\n"), d)...)
 	return widget.Card(title, "", body, w, h, false)
