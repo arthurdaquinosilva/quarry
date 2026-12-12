@@ -38,7 +38,8 @@ type queryTab struct {
 
 	sess    *db.Session
 	sessErr error
-	pending string // a statement waiting for the session to open
+	pending string     // a statement waiting for the session to open
+	script  *scriptRun // the script that ran last, while its card shows
 
 	running bool // a statement is executing, before its result arrives
 	started time.Time
@@ -224,7 +225,7 @@ func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd)
 		q.res.Close()
 		q.res = nil
 	}
-	q.ran, q.err, q.errAt, q.detail = st, nil, -1, false
+	q.ran, q.err, q.errAt, q.detail, q.script = st, nil, -1, false, nil
 	q.row, q.col, q.colOff, q.widths, q.measured, q.toEnd = widget.Cursor{}, 0, 0, nil, 0, false
 	q.running, q.started = true, time.Now()
 	if q.sess == nil {
@@ -388,6 +389,12 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+pgup", "alt+[":
 		m.qi = (m.qi + len(m.queries) - 1) % len(m.queries)
 		return m, nil
+	case "alt+r", "f6":
+		if q.running {
+			m.note = "a statement is running: ctrl+c cancels it"
+			return m, nil
+		}
+		return m.runScript()
 	case "ctrl+c":
 		if q.running || (q.res != nil && !q.res.Done()) {
 			return m.cancel(q)
@@ -415,6 +422,9 @@ func (m Model) cancel(q *queryTab) (Model, tea.Cmd) {
 	s, r := q.sess, q.res
 	if s == nil {
 		return m, nil
+	}
+	if q.script != nil && q.running {
+		q.script.stop.Store(true)
 	}
 	m.note, m.noteErr = "cancelling…", false
 	return m, func() tea.Msg {

@@ -371,6 +371,9 @@ func (m Model) pickerView(w, h int) (string, []string) {
 			p := list[i]
 			if c.ID == 1 {
 				if sel {
+					if p.Env == profile.Production {
+						return "▲ production"
+					}
 					return string(p.Env)
 				}
 				return envBadge(p.Env)

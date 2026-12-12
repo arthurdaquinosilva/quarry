@@ -43,7 +43,7 @@ func (m Model) queryView(w, h int) (string, []string) {
 
 	var hints []string
 	if q.focus == focusEditor {
-		hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("ctrl+space", "complete"), chrome.Hint("ctrl+t", "new tab"),
+		hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("alt+r", "script"), chrome.Hint("ctrl+space", "complete"), chrome.Hint("ctrl+t", "new tab"),
 			chrome.Hint("ctrl+w", "close tab"), chrome.Hint("esc", "to the result")}
 		if q.comp != nil {
 			accept := "tab"
@@ -69,6 +69,8 @@ func (m Model) resultCard(q *queryTab, w, h int) string {
 	inner := widget.CardInner(w)
 	wrap := func(st lipgloss.Style, s string) []string { return strings.Split(st.Width(inner).Render(s), "\n") }
 	switch {
+	case q.script != nil && (q.running || q.err != nil || q.res == nil):
+		return m.scriptCard(q, w, h, focused)
 	case q.running:
 		el := time.Since(q.started)
 		body := []string{style.S.Big.Render(took(el)), style.S.Muted.Render("running · ctrl+c cancels it"), ""}

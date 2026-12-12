@@ -224,3 +224,35 @@ func TestScrub(t *testing.T) {
 		t.Errorf("scrub kept the password: %s", got)
 	}
 }
+
+// In rollback-journal mode an unfinished read in one session blocks a
+// write in another; the error says why and what to do.
+func TestSQLiteBusyExplained(t *testing.T) {
+	d := demoDB(t, Options{})
+	ctx := context.Background()
+	reader, err := d.Session(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	r, err := reader.Run(ctx, "select * from order_items")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	writer, err := d.Session(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.Run(ctx, "pragma busy_timeout = 50"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = writer.Run(ctx, "update products set stock = stock where id = 1")
+	if err == nil {
+		t.Skip("the write went through: the file is in WAL mode")
+	}
+	if h := ErrorHint(err); !strings.Contains(h, "another tab") || !strings.Contains(h, "WAL") {
+		t.Errorf("%v: hint %q", err, h)
+	}
+}
