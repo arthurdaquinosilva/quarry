@@ -6,6 +6,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Saved connections in `~/.config/quarry/connections.toml`, listed when quarry starts without one (`ctrl+o` brings
+  the list back; `a` adds one, `e` edits the file). Each has an environment: production shows in red in the header and
+  asks before every write.
+- Passwords in the system keychain (macOS Keychain, Secret Service, Windows Credential Manager): asked once, masked,
+  and asked again when refused. A missing keychain is said, and quarry asks instead. A connection file that holds a
+  password is refused.
+- SSH tunnels through a bastion (`ssh = "user@host"` or `--ssh`), with ssh-agent, the usual keys and
+  `~/.ssh/config`; an unknown or changed host key is refused, with its fingerprint.
+- A dropped connection opens a new session and says that the open transaction was lost.
+- `quarry doctor <connection>` checks each step of connecting (the tunnel, the address, the port, the password, the
+  login, TLS, the catalog) and says which one fails and what to do.
+- `--env` sets a command-line connection's environment.
 - Connect to PostgreSQL, MySQL and SQLite with pure-Go drivers. Passwords come from `PGPASSWORD`, `~/.pgpass` or
   `MYSQL_PWD`, never reach the interface, and are scrubbed from errors. `--read-only` refuses writes and asks the
   server to refuse them too.

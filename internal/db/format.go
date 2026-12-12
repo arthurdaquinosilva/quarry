@@ -1,14 +1,19 @@
 package db
 
 import (
+	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
@@ -80,4 +85,55 @@ func ErrorHint(err error) string {
 		return safe.Line(strings.TrimSpace(pe.Hint + " " + pe.Detail))
 	}
 	return ""
+}
+
+// IsConnLost reports whether err means the connection itself is gone (the
+// server ended it, the network dropped it), rather than the statement
+// failing: the session must be opened again, and whatever transaction it
+// held is lost.
+func IsConnLost(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, mysql.ErrInvalidConn) || errors.Is(err, net.ErrClosed) || errors.Is(err, sql.ErrConnDone) {
+		return true
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		// 57P01 admin_shutdown (pg_terminate_backend), 57P02 crash, 57P03
+		// cannot connect now, and class 08: connection exceptions.
+		return pe.Code == "57P01" || pe.Code == "57P02" || pe.Code == "57P03" || strings.HasPrefix(pe.Code, "08")
+	}
+	var me *mysql.MySQLError
+	if errors.As(err, &me) {
+		return me.Number == 1053 || me.Number == 2006 || me.Number == 2013 // shutdown, gone away, lost
+	}
+	var oe *net.OpError
+	if errors.As(err, &oe) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	for _, s := range []string{"conn closed", "connection reset", "broken pipe", "unexpected eof", "bad connection", "invalid connection"} {
+		if strings.Contains(msg, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsAuthError reports whether err means the server refused the user or
+// password, so asking for the password again may help.
+func IsAuthError(err error) bool {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return pe.Code == "28P01" || pe.Code == "28000"
+	}
+	var me *mysql.MySQLError
+	if errors.As(err, &me) {
+		return me.Number == 1045
+	}
+	msg := strings.ToLower(fmt.Sprint(err))
+	return strings.Contains(msg, "password authentication failed") || strings.Contains(msg, "access denied") ||
+		strings.Contains(msg, "no password supplied") || strings.Contains(msg, "using password: no")
 }

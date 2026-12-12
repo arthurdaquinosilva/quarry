@@ -20,6 +20,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "ctrl+c", Desc: "cancel the running statement"},
 		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
 		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},
+		{Keys: "ctrl+o", Desc: "the connections: switch, add (a), edit the file (e)"},
 		{Keys: "ctrl+t  ctrl+w", Desc: "new tab, close tab"},
 		{Keys: "alt+[  alt+]", Desc: "previous, next tab (also ctrl+pgup, ctrl+pgdn)"},
 		{Keys: "ctrl+z  ctrl+y", Desc: "undo, redo"},

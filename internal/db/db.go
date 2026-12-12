@@ -11,13 +11,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
@@ -34,6 +37,10 @@ type Options struct {
 	ReadOnly bool
 	// TempDir is where big results spill; "" for the system's.
 	TempDir string
+	// Dial, when set, opens the connections to the server, as an SSH
+	// tunnel does; the server's host name is then resolved by the dialer,
+	// not here, and TLS still checks it.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // DB is an open database.
@@ -116,6 +123,11 @@ func openPostgres(t conn.Target, o Options) (*sql.DB, error) {
 	if o.ReadOnly {
 		cfg.RuntimeParams["default_transaction_read_only"] = "on"
 	}
+	if o.Dial != nil {
+		cfg.DialFunc = pgconn.DialFunc(o.Dial)
+		// The name may only resolve on the far side of the tunnel.
+		cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
+	}
 	return stdlib.OpenDB(*cfg), nil
 }
 
@@ -141,6 +153,13 @@ func openMySQL(t conn.Target, o Options) (*sql.DB, error) {
 	if o.ReadOnly {
 		cfg.Params["transaction_read_only"] = "1"
 	}
+	if o.Dial != nil {
+		cfg.Net = fmt.Sprintf("quarry-dial-%d", dialers.Add(1))
+		dial := o.Dial
+		mysql.RegisterDialContext(cfg.Net, func(ctx context.Context, addr string) (net.Conn, error) {
+			return dial(ctx, "tcp", addr)
+		})
+	}
 	c, err := mysql.NewConnector(cfg)
 	if err != nil {
 		return nil, err
@@ -148,7 +167,14 @@ func openMySQL(t conn.Target, o Options) (*sql.DB, error) {
 	return sql.OpenDB(c), nil
 }
 
+// dialers numbers the dial functions registered with the MySQL driver,
+// whose registry is global.
+var dialers atomic.Int64
+
 func openSQLite(t conn.Target, o Options) (*sql.DB, error) {
+	if o.Dial != nil {
+		return nil, errors.New("an SSH tunnel reaches a server; a SQLite database is a file")
+	}
 	if _, err := os.Stat(t.Database); err != nil {
 		// The driver would create an empty database at a mistyped path
 		// and show it as if it were the one asked for.
@@ -227,4 +253,37 @@ func QuoteIfNeeded(dl sqltext.Dialect, name string) string {
 		return name
 	}
 	return QuoteIdent(dl, name)
+}
+
+// TLS says how the connection is encrypted: "TLSv1.3 (TLS_AES_256_GCM_SHA384)",
+// or "" when it is not. SQLite has no connection to encrypt.
+func (d *DB) TLS(ctx context.Context) (string, error) {
+	var version, cipher sql.NullString
+	switch d.Dialect {
+	case sqltext.Postgres:
+		err := d.pool.QueryRowContext(ctx, "select version, cipher from pg_stat_ssl where pid = pg_backend_pid()").Scan(&version, &cipher)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+	case sqltext.MySQL:
+		var name string
+		if err := d.pool.QueryRowContext(ctx, "show session status like 'Ssl_version'").Scan(&name, &version); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		if err := d.pool.QueryRowContext(ctx, "show session status like 'Ssl_cipher'").Scan(&name, &cipher); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+	default:
+		return "", nil
+	}
+	if version.String == "" {
+		return "", nil
+	}
+	if cipher.String != "" {
+		return version.String + " (" + cipher.String + ")", nil
+	}
+	return version.String, nil
 }

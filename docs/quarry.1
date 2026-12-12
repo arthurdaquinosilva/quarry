@@ -4,7 +4,11 @@ quarry \- a terminal UI for SQL databases that explains what it shows
 .SH SYNOPSIS
 .B quarry
 .RI [ flags ]
-.RI [ database ]
+.RI [ connection ]
+.br
+.B quarry doctor
+.RI [ flags ]
+.I connection
 .SH DESCRIPTION
 .B quarry
 connects to PostgreSQL, MySQL or a SQLite file and shows it: an editor
@@ -26,14 +30,25 @@ without
 .BR WHERE ,
 quarry asks.
 .PP
+Without a connection, quarry lists the saved ones, production first.
+Each saved connection names its environment; on
+.B production
+the header shows it in red and quarry asks before every statement that
+writes.
+.PP
+.B quarry doctor
+checks each step of connecting: the SSH tunnel, the address, the port,
+the password, the login, TLS and the catalog.
+It says which step fails and what to do, and exits 1 when one does.
+.PP
 Views: Query, Schema, Plan, Activity and Learn.
 Press
 .B ?
 inside quarry for every key binding.
 .SH OPTIONS
 .TP
-.I database
-A connection string or a SQLite file:
+.I connection
+The name of a saved connection, a connection string or a SQLite file:
 .IR postgres://user@host:5432/db ,
 .IR mysql://user@host:3306/db ,
 .I sqlite:app.db
@@ -48,6 +63,17 @@ for MySQL.
 .B \-\-demo
 Open a made\-up shop database, in SQLite, in a temporary folder that is
 removed on exit.
+.TP
+.BI \-\-env " name"
+The environment of a connection named on the command line:
+production, staging, development or local.
+.TP
+.BI \-\-ssh " user@host[:port]"
+Reach the database through an SSH tunnel to that bastion, using
+ssh\-agent or the usual keys and
+.IR ~/.ssh/config ,
+and checking the bastion against
+.IR ~/.ssh/known_hosts .
 .TP
 .B \-\-read\-only
 Refuse every statement that writes, and ask the server to refuse them
@@ -72,6 +98,12 @@ Complete: tables, a table's columns after its alias, and after
 .B JOIN
 whole clauses along foreign keys.
 .TP
+.B ctrl+o
+The connections: pick another, add one
+.RB ( a ),
+or edit the file
+.RB ( e ).
+.TP
 .B ctrl+c
 Cancel the running statement; the session survives.
 .TP
@@ -87,11 +119,31 @@ string works too, but other users can read it in the process list.
 Use the mono theme.
 .SH FILES
 .TP
+.I ~/.config/quarry/connections.toml
+Saved connections, one
+.I [name]
+table each:
+.B url
+(without a password),
+.B env
+(production, staging, development, local),
+.B read_only
+(true or false),
+.B ssh
+(user@host[:port]) and
+.B password
+(keychain, prompt, env or none).
+.B XDG_CONFIG_HOME
+moves it.
+.TP
 .I ~/.pgpass
 PostgreSQL passwords, read when no other password is given.
 .SH SECURITY
 quarry never shows a password: it is kept out of the interface and
 removed from error messages.
+Saved passwords live in the system keychain under the service
+.BR quarry ,
+never in the connections file, which refuses them.
 Values, names and comments from a database are drawn with control
 characters made visible, so data cannot steer the terminal.
 .SH SEE ALSO
