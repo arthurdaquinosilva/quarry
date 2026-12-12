@@ -1,0 +1,47 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Seq Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "corr",
+      "Alias": "corr",
+      "Startup Cost": 0.00,
+      "Total Cost": 1943.00,
+      "Plan Rows": 10,
+      "Plan Width": 8,
+      "Actual Startup Time": 0.018,
+      "Actual Total Time": 3.267,
+      "Actual Rows": 1000,
+      "Actual Loops": 1,
+      "Filter": "((a = 1) AND (b = 1))",
+      "Rows Removed by Filter": 99000,
+      "Shared Hit Blocks": 443,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning": {
+      "Shared Hit Blocks": 36,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning Time": 0.287,
+    "Triggers": [
+    ],
+    "Execution Time": 3.334
+  }
+]

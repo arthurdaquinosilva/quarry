@@ -389,6 +389,8 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+pgup", "alt+[":
 		m.qi = (m.qi + len(m.queries) - 1) % len(m.queries)
 		return m, nil
+	case "alt+e", "f7":
+		return m.explainCurrent()
 	case "alt+r", "f6":
 		if q.running {
 			m.note = "a statement is running: ctrl+c cancels it"

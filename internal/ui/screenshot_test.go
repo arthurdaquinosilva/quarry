@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"github.com/arthurdaquinosilva/quarry/internal/plan"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/tuikit/ansisvg"
 	"github.com/arthurdaquinosilva/tuikit/style"
@@ -25,6 +26,8 @@ var shots = []struct{ file, title string }{
 	{"value", "quarry: a value in full"},
 	{"connections", "quarry: saved connections, production first"},
 	{"script", "quarry: a script, run statement by statement"},
+	{"plan", "quarry: EXPLAIN ANALYZE, the slow step and why"},
+	{"activity", "quarry: who blocks whom"},
 }
 
 var shotKeys = map[string][]string{
@@ -40,6 +43,25 @@ var shotKeys = map[string][]string{
 		"type:update products set stock = stock + 50 where id in (select id from restock);", "enter",
 		"type:insert into categories (name) values ('Clearance');", "enter",
 		"type:delete from restock where stock > 10;", "alt+r"},
+}
+
+// pgPlanModel shows a real PostgreSQL plan: a join that sorts on disk.
+func pgPlanModel(t testing.TB, w, h int) tea.Model {
+	data, err := os.ReadFile("../plan/testdata/pg-join.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := plan.FromPostgres(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := demoModel(t, w, h).(Model)
+	m.tab = tabPlan
+	stmt := "select c.name, sum(o.total) from orders o join customers c on c.id = o.customer_id where c.country = 'PT' group by c.name order by 2 desc;"
+	m, _ = m.updatePlan(planMsg{tab: m.plan.tab, stmt: stmt, p: p})
+	m.plan.stmt = stmt
+	m, _ = m.updatePlan(planMsg{tab: m.plan.tab, stmt: stmt, p: p})
+	return m
 }
 
 // savedModel is quarry started without a connection, with some saved.
@@ -71,9 +93,16 @@ func TestScreenshots(t *testing.T) {
 	style.Set("dark")
 	for _, sh := range shots {
 		var m tea.Model
-		if sh.file == "connections" {
+		switch sh.file {
+		case "connections":
 			m = savedModel(t, 130, 38)
-		} else {
+		case "plan":
+			m = pgPlanModel(t, 130, 38)
+		case "activity":
+			sm := sessionsModel(t).(Model)
+			m, _ = sm.Update(tea.WindowSizeMsg{Width: 130, Height: 38})
+			m = press(m, "down")
+		default:
 			m = press(demoModel(t, 130, 38), shotKeys[sh.file]...)
 		}
 		svg := ansisvg.Render(m.View(), ansisvg.Options{Title: sh.title})

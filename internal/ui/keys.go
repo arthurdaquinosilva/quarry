@@ -18,6 +18,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "ctrl+r  f5", Desc: "run the statement under the cursor (marked ▎)"},
 		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
 		{Keys: "alt+r  f6", Desc: "run the whole script, stopping at the first error"},
+		{Keys: "alt+e  f7", Desc: "explain the statement under the cursor, in the Plan view"},
 		{Keys: "ctrl+c", Desc: "cancel the running statement"},
 		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
 		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},
@@ -39,6 +40,18 @@ var helpGroups = []chrome.Group{
 		{Keys: "y", Desc: "copy the value"},
 		{Keys: "r", Desc: "run again"},
 		{Keys: "e  i  esc", Desc: "back to the editor"},
+	}},
+	{Title: "Plan", Items: []chrome.Binding{
+		{Keys: "↑↓", Desc: "a step: its times, rows, and why"},
+		{Keys: "r", Desc: "explain again"},
+		{Keys: "e", Desc: "back to the editor"},
+	}},
+	{Title: "Activity", Items: []chrome.Binding{
+		{Keys: "c", Desc: "cancel the selected session's statement"},
+		{Keys: "K", Desc: "end the selected session"},
+		{Keys: "z", Desc: "sizes: tables, indexes, dead rows; z again for sessions"},
+		{Keys: "a", Desc: "the server's own processes too"},
+		{Keys: "p  space", Desc: "pause, resume the refresh (every 2 s)"},
 	}},
 	{Title: "Schema", Items: []chrome.Binding{
 		{Keys: "enter", Desc: "browse a table's rows; open or close a schema"},

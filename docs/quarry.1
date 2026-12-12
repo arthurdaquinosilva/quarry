@@ -30,6 +30,16 @@ without
 .BR WHERE ,
 quarry asks.
 .PP
+The Plan view shows how the database runs a statement: its steps as a
+tree, the time spent in each, rows against the planner's estimate, and
+what each step's numbers mean.
+A statement that reads runs as
+.BR "EXPLAIN ANALYZE" ;
+one that writes is only planned.
+The Activity view lists the server's sessions, each waiting session
+under the one holding its lock, and the biggest tables with their dead
+rows and last vacuum.
+.PP
 Without a connection, quarry lists the saved ones, production first.
 Each saved connection names its environment; on
 .B production
@@ -99,6 +109,9 @@ error or on
 .BR ctrl+c .
 It asks once when a statement destroys data or writes to production.
 .TP
+.BR alt+e " or " f7
+Explain the statement under the cursor, in the Plan view.
+.TP
 .B ctrl+space
 Complete: tables, a table's columns after its alias, and after
 .B JOIN
@@ -112,6 +125,14 @@ or edit the file
 .TP
 .B ctrl+c
 Cancel the running statement; the session survives.
+.TP
+.BR c " and " K
+In the Activity view: cancel the selected session's statement, or end
+the session. quarry asks first.
+.TP
+.B z
+In the Activity view: the biggest tables, with indexes, dead rows and
+the last vacuum; again for the sessions.
 .TP
 .B esc
 Leave the editor for the result, where the number keys switch views.

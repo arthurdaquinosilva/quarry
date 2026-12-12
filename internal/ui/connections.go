@@ -79,6 +79,7 @@ func (m *Model) closeAll() {
 	}
 	m.conn, m.db, m.cat = nil, nil, nil
 	m.schema.reset(nil)
+	m.plan, m.activity = planState{}, activityState{}
 }
 
 // begin connects to p, first finding its password.
