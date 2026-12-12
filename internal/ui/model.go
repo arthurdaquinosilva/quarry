@@ -117,6 +117,7 @@ type Model struct {
 	nextID  int
 
 	hist     *histPicker // the history list, while it shows
+	job      *job        // the export or import running
 	schema   schemaView
 	plan     planState
 	activity activityState
@@ -131,6 +132,7 @@ type Model struct {
 type question struct {
 	msg string
 	yes func(Model) (Model, tea.Cmd)
+	no  func(Model) (Model, tea.Cmd) // when set, runs on any other answer
 }
 
 // prompt asks for text in the footer.
@@ -207,7 +209,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.cat = msg.cat
 			m.schema.reset(m.cat)
-			m.note, m.noteErr = "catalog reloaded", false
+			// Keep a note that says more, such as what an import did.
+			if m.note == "" || m.noteErr || strings.HasPrefix(m.note, "reloading") {
+				m.note, m.noteErr = "catalog reloaded", false
+			}
 		}
 		return m, nil
 	case tickMsg:
@@ -218,6 +223,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case noteMsg:
 		m.note, m.noteErr = msg.text, msg.err
 		return m, nil
+	case jobTickMsg, jobDoneMsg:
+		return m.updateJob(msg)
 	case scriptMsg:
 		return m.updateScript(msg)
 	case planMsg:
@@ -263,6 +270,9 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return q.yes(m)
 		}
 		m.note, m.noteErr = "cancelled", false
+		if q.no != nil {
+			return q.no(m)
+		}
 		return m, nil
 	}
 	if m.prompt != nil {
@@ -284,6 +294,10 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	m.note = ""
+	if m.job != nil && k == "ctrl+c" {
+		m.job.cancel()
+		return m, nil
+	}
 	if m.hist != nil && m.tab == tabQuery && !m.help && !m.showsPicker() {
 		if k == "ctrl+c" {
 			m.hist = nil
@@ -445,6 +459,9 @@ func (m Model) View() string {
 }
 
 func (m Model) noteText() string {
+	if m.note == "" && m.job != nil {
+		return style.S.Muted.Render(m.job.status())
+	}
 	if m.note == "" {
 		return ""
 	}

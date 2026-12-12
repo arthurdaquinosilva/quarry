@@ -540,6 +540,8 @@ func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "s":
 		return m.sortBy(q, q.col)
+	case "x":
+		return m.exportGrid()
 	case "/":
 		return m.askFilter(q)
 	case "y":
@@ -558,6 +560,15 @@ func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // rerun runs the tab's statement again, sorted and filtered as asked.
 func (m Model) rerun(q *queryTab) (Model, tea.Cmd) {
+	text := q.query()
+	col, frozen := q.col, q.frozen
+	m, cmd := m.start(q, q.ran, text)
+	q.col, q.frozen = col, frozen
+	return m, cmd
+}
+
+// query is the tab's statement, sorted and filtered as asked.
+func (q *queryTab) query() string {
 	text := q.base
 	if q.filter != "" || q.sortCol >= 0 {
 		text = "select * from (" + strings.TrimRight(q.base, "; \n") + ") q"
@@ -571,10 +582,7 @@ func (m Model) rerun(q *queryTab) (Model, tea.Cmd) {
 			}
 		}
 	}
-	col, frozen := q.col, q.frozen
-	m, cmd := m.start(q, q.ran, text)
-	q.col, q.frozen = col, frozen
-	return m, cmd
+	return text
 }
 
 // sortBy sorts the result by column c on the server: ascending, then

@@ -54,7 +54,7 @@ func (m Model) queryView(w, h int) (string, []string) {
 		}
 	} else {
 		hints = []string{chrome.Hint("↑↓←→", "move"), chrome.Hint("enter", "value"), chrome.Hint("s", "sort"),
-			chrome.Hint("/", "filter"), chrome.Hint("f", "freeze"), chrome.Hint("e", "edit"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
+			chrome.Hint("/", "filter"), chrome.Hint("f", "freeze"), chrome.Hint("x", "export"), chrome.Hint("e", "editor"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	}
 	if q.running || (q.res != nil && q.res.Fetching()) {
 		hints = append([]string{chrome.Hint("ctrl+c", "cancel")}, hints...)

@@ -122,6 +122,13 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "R":
 		m.note = "reloading the catalog…"
 		return m, m.reloadCatalog()
+	case "x":
+		if it.table != nil {
+			return m.askExport("select * from "+m.sqlName(it.table), it.table.Name)
+		}
+		return m, nil
+	case "i":
+		return m.askImport(it.table)
 	case "/":
 		in := newInput()
 		in.Prompt = ""
@@ -312,7 +319,7 @@ func (m Model) schemaView(w, h int) (string, []string) {
 	list := t.Render(title, "", lw, h, !s.detail)
 	detail := m.tableDetail(s.selected(), dw, h)
 	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("enter", "browse rows"), chrome.Hint("→", "detail"),
-		chrome.Hint("d", "DDL"), chrome.Hint("/", "find"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
+		chrome.Hint("d", "DDL"), chrome.Hint("x", "export"), chrome.Hint("i", "import"), chrome.Hint("/", "find"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	if s.detail {
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("d", "DDL"), chrome.Hint("enter", "browse rows"),
 			chrome.Hint("esc", "back"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
