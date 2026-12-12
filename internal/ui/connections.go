@@ -105,7 +105,7 @@ func (m Model) begin(p profile.Profile) (Model, tea.Cmd) {
 // askPassword asks for p's password in the footer, masked; save keeps it
 // in the keychain once it works.
 func (m Model) askPassword(p profile.Profile, save bool, why string) (Model, tea.Cmd) {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = ""
 	in.EchoMode = textinput.EchoPassword
 	in.EchoCharacter = '•'
@@ -273,7 +273,7 @@ func (m Model) addConnection() (Model, tea.Cmd) {
 		return m, nil
 	}
 	ask := func(label, placeholder, value string, done func(Model, string) (Model, tea.Cmd)) (Model, tea.Cmd) {
-		in := textinput.New()
+		in := newInput()
 		in.Prompt, in.Placeholder = "", placeholder
 		in.SetValue(value)
 		in.CursorEnd()

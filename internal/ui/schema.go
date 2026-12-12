@@ -123,7 +123,7 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.note = "reloading the catalog…"
 		return m, m.reloadCatalog()
 	case "/":
-		in := textinput.New()
+		in := newInput()
 		in.Prompt = ""
 		in.Placeholder = "part of a table's name"
 		in.SetValue(s.filter)

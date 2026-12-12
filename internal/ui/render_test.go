@@ -113,6 +113,7 @@ func demoTarget(t testing.TB) *conn.Target {
 }
 
 func TestMain(m *testing.M) {
+	staticCursor = true
 	code := m.Run()
 	if demoPath != "" {
 		os.RemoveAll(filepath.Dir(demoPath))
@@ -179,6 +180,8 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["plan-error"] = press(demoModel(t, 120, 40), "type:select nope from orders;", "alt+e")
 	states["sizes"] = press(demoModel(t, 120, 40), "esc", "4")
 	states["sessions"] = sessionsModel(t)
+	hm, _, _ := histModel(t)
+	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
 	for _, theme := range style.Names() {
 		frametest.WithTheme(t, theme, termenv.TrueColor)

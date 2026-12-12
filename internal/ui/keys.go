@@ -19,6 +19,8 @@ var helpGroups = []chrome.Group{
 		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
 		{Keys: "alt+r  f6", Desc: "run the whole script, stopping at the first error"},
 		{Keys: "alt+e  f7", Desc: "explain the statement under the cursor, in the Plan view"},
+		{Keys: "alt+h", Desc: "history and saved queries: type to find, enter to the editor"},
+		{Keys: "alt+s", Desc: "save the statement under the cursor by name"},
 		{Keys: "ctrl+c", Desc: "cancel the running statement"},
 		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
 		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},
