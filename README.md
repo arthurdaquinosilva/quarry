@@ -47,9 +47,20 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
   ![who blocks whom](docs/activity.svg)
 
+- **Edit** the rows of a SELECT from one table: `c` changes a value, `N` sets NULL, `D` deletes the row. Changes are
+  queued in the grid, `w` shows them as SQL and applies them in one transaction. Each row is found by its primary
+  key, locked and checked first: if someone changed a value since you saw it, nothing is applied.
+
+  ![changes queued in the grid](docs/edits.svg)
+
+- **Export** a result or a table (`x`) to CSV, TSV, JSON, JSON lines, SQL, Markdown or Parquet, streaming the values
+  themselves; **import** (`i` in the schema browser) CSV, TSV, JSON or Parquet into a table, all rows or none.
+- **History** (`alt+h`): every statement run, passwords masked, and the queries you saved by name (`alt+s`), as
+  `.sql` files you can keep in git.
 - **Asks first** before DROP, TRUNCATE, and DELETE or UPDATE without WHERE.
 - **Schema**: tables and views with their size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
-- **Learn**: what pages, B-trees, statistics, plans, locks, MVCC and VACUUM have to do with what you see.
+- **Learn**: what pages, B-trees, statistics, plans, locks, MVCC, VACUUM and isolation levels have to do with what
+  you see.
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
@@ -70,8 +81,7 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-Stage 3: editing cells (queued, applied as one transaction), import and export (CSV, JSON, Parquet, SQL), schema
-diff with a generated migration, ER diagrams, history and saved queries.
+The rest of stage 3: schema diff with a generated migration, and ER diagrams.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
 private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

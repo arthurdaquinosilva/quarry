@@ -134,6 +134,39 @@ the session. quarry asks first.
 In the Activity view: the biggest tables, with indexes, dead rows and
 the last vacuum; again for the sessions.
 .TP
+.B alt+h
+History and saved queries: type to narrow,
+.B enter
+puts the statement in the editor,
+.B ctrl+d
+deletes a saved one.
+.TP
+.B alt+s
+Save the statement under the cursor by name.
+.TP
+.B x
+In the result: export the rows, sorted and filtered as shown, to a
+file named
+.IR .csv ", " .tsv ", " .json ", " .jsonl ", " .sql ", " .md " or " .parquet .
+In the Schema view: export the table.
+.TP
+.B i
+In the Schema view: import a
+.IR .csv ", " .tsv ", " .json ", " .jsonl " or " .parquet
+file into the table, its columns matched by name, in one transaction.
+.TP
+.BR c ", " N ", " D
+In the result of a SELECT from one table with a primary key: change
+the value, set it to NULL, delete the row.
+Changes are queued;
+.B u
+undoes the last,
+.B U
+discards them all, and
+.B w
+shows them as SQL and applies them in one transaction, each row locked
+and checked against the values you saw.
+.TP
 .B esc
 Leave the editor for the result, where the number keys switch views.
 .SH ENVIRONMENT
@@ -162,6 +195,17 @@ table each:
 (keychain, prompt, env or none).
 .B XDG_CONFIG_HOME
 moves it.
+.TP
+.I ~/.local/state/quarry/history.jsonl
+The statements run, with strings masked in any that may carry a
+secret.
+.B XDG_STATE_HOME
+moves it.
+.TP
+.I ~/.config/quarry/queries/
+Saved queries, one
+.I .sql
+file each.
 .TP
 .I ~/.pgpass
 PostgreSQL passwords, read when no other password is given.

@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 - History: every statement run, alone or in a script, is kept in `$XDG_STATE_HOME/quarry/history.jsonl` (when, on
   which connection, how long, rows changed or the error), readable only by you and trimmed as it grows. A statement
@@ -84,6 +86,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.1.0
