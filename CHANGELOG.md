@@ -5,6 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Schema diff: `=` in the Schema view compares the open connection's schema with another saved connection's, and
+  lists the differences: tables, columns (type, default, NULL, comment), primary keys, unique and check constraints,
+  foreign keys, indexes (partial and expression ones too) and views. Each says what running it does, and those that
+  destroy data are marked. `s` swaps which side becomes like the other; `w` writes the migration to a file; `e` opens
+  it in the editor to read and run as a script. The migration is ordered so that it runs: views dropped before the
+  tables they read change and created after, foreign keys added once every table exists. PostgreSQL and SQLite run
+  it in one transaction; for MySQL, which commits each table change, the header says so. SQLite tables that change
+  are rebuilt as its manual describes. A rename shows as a drop and an add; types, functions, sequences and grants
+  are not compared.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

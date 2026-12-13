@@ -70,6 +70,7 @@ func (m Model) list() []profile.Profile {
 // closeAll ends every session and the connection, keeping the editors'
 // text.
 func (m *Model) closeAll() {
+	m.diff, m.comparing = nil, false
 	for _, q := range m.queries {
 		q.close()
 		q.sess, q.res, q.err, q.running, q.pending, q.sessErr = nil, nil, nil, false, "", nil
@@ -249,11 +250,14 @@ func (m Model) pickerKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.picker.Move(n, n, rows)
 	case "enter":
 		if m.picker.Pos < n {
+			if m.comparing {
+				return m.compareWith(list[m.picker.Pos])
+			}
 			return m.begin(list[m.picker.Pos])
 		}
 	case "esc":
 		if m.state == connected {
-			m.picking = false
+			m.picking, m.comparing = false, false
 		}
 	case "a":
 		return m.addConnection()
@@ -389,7 +393,11 @@ func (m Model) pickerView(w, h int) (string, []string) {
 			return style.S.Text.Render(label)
 		},
 	}
-	left := t.Render("Connections", "", lw, h, true)
+	title := "Connections"
+	if m.comparing {
+		title = "Compare " + m.prof.Label() + " with"
+	}
+	left := t.Render(title, "", lw, h, true)
 	var right string
 	if m.picker.Pos < len(list) {
 		right = m.profileDetail(list[m.picker.Pos], dw, h)
@@ -398,6 +406,9 @@ func (m Model) pickerView(w, h int) (string, []string) {
 	}
 	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("enter", "connect"), chrome.Hint("a", "add"),
 		chrome.Hint("e", "edit file"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
+	if m.comparing {
+		hints = []string{chrome.Hint("↑↓", "select"), chrome.Hint("enter", "compare"), chrome.Hint("esc", "back")}
+	}
 	if m.state == connected {
 		hints = append([]string{chrome.Hint("esc", "back")}, hints...)
 	}

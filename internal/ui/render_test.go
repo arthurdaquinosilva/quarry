@@ -186,6 +186,10 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["edits"] = em
 	er, _ := privateDemo(t, false)
 	states["edits-review"] = press(gridOn(er, "select id, name, email from customers order by id;"), "l", "c", "ctrl+u", "type:Ada", "enter", "w")
+	cm, _ := compareModel(t)
+	states["diff"] = press(pick(press(cm, "esc", "2", "="), "next"), "enter", "down")
+	cm2, _ := compareModel(t)
+	states["diff-picker"] = press(cm2, "esc", "2", "=")
 	states["export"] = press(demoModel(t, 120, 30), "type:select * from customers;", "ctrl+r", "x")
 	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
