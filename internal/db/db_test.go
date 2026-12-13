@@ -295,3 +295,16 @@ func TestSQLiteSizes(t *testing.T) {
 		t.Error("SQLite listed sessions")
 	}
 }
+
+func FuzzMyTable(f *testing.F) {
+	f.Add("CREATE TABLE `t` (\n  `id` bigint NOT NULL,\n  `a``b` int,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `u` (`a``b`),\n  KEY `k` (`id`),\n  CONSTRAINT `f` FOREIGN KEY (`id`) REFERENCES `o` (`id`)\n) ENGINE=InnoDB AUTO_INCREMENT=3")
+	f.Fuzz(func(t *testing.T, create string) {
+		tb := myTable("t", create)
+		for _, c := range tb.Columns {
+			if strings.Contains(tb.Create, "AUTO_INCREMENT=") && myAutoIncrement.MatchString(tb.Create) {
+				t.Fatal("AUTO_INCREMENT kept")
+			}
+			_ = c
+		}
+	})
+}

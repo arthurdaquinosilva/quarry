@@ -117,11 +117,13 @@ type Model struct {
 	qi      int // the active query tab
 	nextID  int
 
-	hist     *histPicker // the history list, while it shows
-	job      *job        // the export or import running
-	schema   schemaView
-	plan     planState
-	activity activityState
+	hist      *histPicker // the history list, while it shows
+	job       *job        // the export or import running
+	diff      *diffState  // a comparison with another connection's schema
+	comparing bool        // the connections show to pick one to compare with
+	schema    schemaView
+	plan      planState
+	activity  activityState
 
 	question *question
 	prompt   *prompt
@@ -211,6 +213,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.cat = msg.cat
 			m.schema.reset(m.cat)
+			if m.diff != nil && !m.diff.loading {
+				m.diff = nil // the schema changed: the comparison is out of date
+			}
 			// Keep a note that says more, such as what an import did.
 			if m.note == "" || m.noteErr || strings.HasPrefix(m.note, "reloading") {
 				m.note, m.noteErr = "catalog reloaded", false
@@ -229,6 +234,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateJob(msg)
 	case editRowMsg:
 		return m.updateEditRow(msg)
+	case diffLoadedMsg, diffPasswordMsg:
+		return m.updateDiff(msg)
 	case scriptMsg:
 		return m.updateScript(msg)
 	case planMsg:
@@ -445,6 +452,8 @@ func (m Model) View() string {
 		body, hints = m.historyView(bw, bh)
 	case m.tab == tabQuery:
 		body, hints = m.queryView(bw, bh)
+	case m.tab == tabSchema && m.diff != nil:
+		body, hints = m.diffView(bw, bh)
 	case m.tab == tabSchema:
 		body, hints = m.schemaView(bw, bh)
 	case m.tab == tabPlan:
