@@ -405,6 +405,36 @@ func (d *DB) myCatalog(ctx context.Context) (*Catalog, error) {
 	return b.c, nil
 }
 
+// TableSizes says how many bytes each SQLite table takes with its indexes,
+// from dbstat when compiled in. It reads every page of the file, so the
+// catalog leaves sizes unknown and this fills them in afterwards. Other
+// databases' catalogs have their sizes already: it returns nil for them.
+func (d *DB) TableSizes(ctx context.Context) (map[string]int64, error) {
+	if d.Dialect != sqltext.SQLite {
+		return nil, nil
+	}
+	sizes := map[string]int64{}
+	var name string
+	var size int64
+	err := each(ctx, d.pool, `select coalesce(m.tbl_name, s.name), sum(s.pgsize) from dbstat s left join sqlite_schema m on m.name = s.name group by 1`, nil,
+		func() error { sizes[safe.Line(name)] += size; return nil }, &name, &size)
+	return sizes, err
+}
+
+// SetSizes fills in the sizes TableSizes read.
+func (c *Catalog) SetSizes(sizes map[string]int64) {
+	for _, s := range c.Schemas {
+		if s.Name != "main" {
+			continue
+		}
+		for _, t := range s.Tables {
+			if b, ok := sizes[t.Name]; ok && !t.IsView() {
+				t.Bytes = b
+			}
+		}
+	}
+}
+
 func noAction(s string) string {
 	if s == "NO ACTION" {
 		return ""
@@ -422,12 +452,9 @@ func (d *DB) liteCatalog(ctx context.Context) (*Catalog, error) {
 		func() error { objs = append(objs, obj{name, kind}); return nil }, &name, &kind); err != nil {
 		return nil, err
 	}
-	// dbstat, when compiled in, says how many bytes of pages each table
-	// and its indexes take.
+	// Sizes come later, from TableSizes: dbstat reads the whole file.
 	sizes := map[string]int64{}
 	var size int64
-	_ = each(ctx, d.pool, `select coalesce(m.tbl_name, s.name), sum(s.pgsize) from dbstat s left join sqlite_schema m on m.name = s.name group by 1`, nil,
-		func() error { sizes[name] += size; return nil }, &name, &size)
 	counts := map[string]int64{}
 	_ = each(ctx, d.pool, `select tbl, max(cast(substr(stat, 1, instr(stat || ' ', ' ') - 1) as integer)) from sqlite_stat1 group by tbl`, nil,
 		func() error { counts[name] = size; return nil }, &name, &size)

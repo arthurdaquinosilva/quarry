@@ -208,12 +208,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.begin(m.prof)
 	case keychainMsg, connectedMsg, editedMsg:
 		return m.updateConn(msg)
+	case sizesMsg:
+		if msg.cat == m.cat {
+			m.cat.SetSizes(msg.sizes)
+		}
+		return m, nil
 	case catalogMsg:
 		if msg.err != nil {
 			m.note, m.noteErr = msg.err.Error(), true
 		} else {
 			m.cat = msg.cat
 			m.schema.reset(m.cat)
+			if m.noSessions() {
+				m.activity.sizes = nil // read again on the next visit
+			}
 			if m.diff != nil && !m.diff.loading {
 				m.diff = nil // the schema changed: the comparison is out of date
 			}
@@ -228,6 +236,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.note == "" || m.noteErr || strings.HasPrefix(m.note, "reloading") {
 				m.note, m.noteErr = "catalog reloaded", false
 			}
+			return m, m.loadSizes()
 		}
 		return m, nil
 	case tickMsg:

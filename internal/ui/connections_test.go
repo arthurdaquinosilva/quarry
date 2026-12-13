@@ -20,12 +20,15 @@ import (
 // guarded opens the demo database only with the password want, refusing
 // others as PostgreSQL does, and records what it was given.
 func guarded(t *testing.T, want string, got *[]string) func(context.Context, profile.Profile, string) (*connect.Conn, error) {
+	// Made now, not under the connection's deadline: building the demo
+	// database takes longer than that under the race detector.
+	target := *demoTarget(t)
 	return func(ctx context.Context, p profile.Profile, pw string) (*connect.Conn, error) {
 		*got = append(*got, pw)
 		if pw != want {
 			return nil, &pgconn.PgError{Severity: "FATAL", Code: "28P01", Message: `password authentication failed for user "app"`}
 		}
-		d, err := db.Open(ctx, *demoTarget(t), db.Options{})
+		d, err := db.Open(ctx, target, db.Options{})
 		if err != nil {
 			return nil, err
 		}

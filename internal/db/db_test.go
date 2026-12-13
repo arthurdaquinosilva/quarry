@@ -308,3 +308,33 @@ func FuzzMyTable(f *testing.F) {
 		}
 	})
 }
+
+// TestSQLiteSizesLater: the catalog leaves SQLite's sizes unknown, since
+// dbstat reads the whole file, and TableSizes fills them in.
+func TestSQLiteSizesLater(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	os.WriteFile(path, nil, 0o600)
+	tg, _ := conn.Parse("sqlite:" + path)
+	d, err := Open(context.Background(), tg, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.Pool().Exec("create table t (id integer primary key, v text)")
+	d.Pool().Exec("insert into t (v) select hex(randomblob(100)) from (with recursive n(i) as (select 1 union all select i + 1 from n where i < 500) select i from n)")
+	cat, err := d.Catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := cat.Table("main", "t").Bytes; b != -1 {
+		t.Errorf("the catalog read sizes: %d", b)
+	}
+	sizes, err := d.TableSizes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat.SetSizes(sizes)
+	if b := cat.Table("main", "t").Bytes; b < 100*500 {
+		t.Errorf("size after TableSizes: %d", b)
+	}
+}

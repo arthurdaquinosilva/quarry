@@ -112,3 +112,12 @@ func TestJoin(t *testing.T) {
 		}
 	}
 }
+
+// TestSizesArriveLater: SQLite's sizes, read after connecting, show in
+// the Schema view.
+func TestSizesArriveLater(t *testing.T) {
+	f := frame(press(demoModel(t, 120, 30), "esc", "2"))
+	if !strings.Contains(f, "MiB") {
+		t.Errorf("no sizes:\n%s", f)
+	}
+}
