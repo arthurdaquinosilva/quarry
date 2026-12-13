@@ -121,6 +121,7 @@ type Model struct {
 	job       *job        // the export or import running
 	diff      *diffState  // a comparison with another connection's schema
 	comparing bool        // the connections show to pick one to compare with
+	er        *erState    // the relations diagram
 	schema    schemaView
 	plan      planState
 	activity  activityState
@@ -215,6 +216,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.schema.reset(m.cat)
 			if m.diff != nil && !m.diff.loading {
 				m.diff = nil // the schema changed: the comparison is out of date
+			}
+			if m.er != nil {
+				if t := m.cat.Table(m.er.center.Schema, m.er.center.Name); t != nil {
+					m.er = &erState{center: t}
+				} else {
+					m.er = nil
+				}
 			}
 			// Keep a note that says more, such as what an import did.
 			if m.note == "" || m.noteErr || strings.HasPrefix(m.note, "reloading") {
@@ -454,6 +462,8 @@ func (m Model) View() string {
 		body, hints = m.queryView(bw, bh)
 	case m.tab == tabSchema && m.diff != nil:
 		body, hints = m.diffView(bw, bh)
+	case m.tab == tabSchema && m.er != nil:
+		body, hints = m.erView(bw, bh)
 	case m.tab == tabSchema:
 		body, hints = m.schemaView(bw, bh)
 	case m.tab == tabPlan:

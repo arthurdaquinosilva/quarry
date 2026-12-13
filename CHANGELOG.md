@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Relations: `r` in the Schema view draws the table between the tables it references and those that reference it,
+  a line from each foreign key's column to the column it meets; `enter` walks to a neighbour and `esc` back. `x`
+  writes the schema's diagram as Mermaid (`.md`, `.mmd`) or Graphviz DOT (`.dot`), names escaped for each.
 - Schema diff: `=` in the Schema view compares the open connection's schema with another saved connection's, and
   lists the differences: tables, columns (type, default, NULL, comment), primary keys, unique and check constraints,
   foreign keys, indexes (partial and expression ones too) and views. Each says what running it does, and those that

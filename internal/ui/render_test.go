@@ -190,6 +190,8 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["diff"] = press(pick(press(cm, "esc", "2", "="), "next"), "enter", "down")
 	cm2, _ := compareModel(t)
 	states["diff-picker"] = press(cm2, "esc", "2", "=")
+	states["relations"] = press(toTable(t, press(demoModel(t, 120, 30), "esc", "2"), "orders"), "r")
+	states["relations-leaf"] = press(toTable(t, press(demoModel(t, 120, 30), "esc", "2"), "order_items"), "r", "down")
 	states["export"] = press(demoModel(t, 120, 30), "type:select * from customers;", "ctrl+r", "x")
 	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")

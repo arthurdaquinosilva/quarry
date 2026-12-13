@@ -114,6 +114,9 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.diff != nil {
 		return m.diffKey(msg)
 	}
+	if m.er != nil {
+		return m.erKey(msg)
+	}
 	s := &m.schema
 	k := msg.String()
 	n, rows := len(s.items), m.schemaRows()
@@ -127,6 +130,11 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.reloadCatalog()
 	case "=":
 		return m.pickToCompare()
+	case "r":
+		if it.table != nil && !it.table.IsView() {
+			return m.openER(it.table)
+		}
+		return m, nil
 	case "x":
 		if it.table != nil {
 			return m.askExport("select * from "+m.sqlName(it.table), it.table.Name)
@@ -324,7 +332,7 @@ func (m Model) schemaView(w, h int) (string, []string) {
 	list := t.Render(title, "", lw, h, !s.detail)
 	detail := m.tableDetail(s.selected(), dw, h)
 	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("enter", "browse rows"), chrome.Hint("→", "detail"),
-		chrome.Hint("d", "DDL"), chrome.Hint("x", "export"), chrome.Hint("i", "import"), chrome.Hint("=", "compare"), chrome.Hint("/", "find"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
+		chrome.Hint("d", "DDL"), chrome.Hint("x", "export"), chrome.Hint("i", "import"), chrome.Hint("r", "relations"), chrome.Hint("=", "compare"), chrome.Hint("/", "find"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	if s.detail {
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("d", "DDL"), chrome.Hint("enter", "browse rows"),
 			chrome.Hint("esc", "back"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
