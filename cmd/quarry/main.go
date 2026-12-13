@@ -4,6 +4,7 @@ package main
 
 import (
 	_ "github.com/arthurdaquinosilva/tuikit/termsetup" // first: see its doc
+	"runtime/debug"
 
 	"context"
 	"flag"
@@ -23,6 +24,16 @@ import (
 )
 
 var version = "dev"
+
+func init() {
+	// go install records the module's version in the binary; make sets
+	// it with -ldflags instead.
+	if version == "dev" {
+		if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+			version = bi.Main.Version
+		}
+	}
+}
 
 const usage = `usage: quarry [flags] [connection]
        quarry doctor [flags] connection
