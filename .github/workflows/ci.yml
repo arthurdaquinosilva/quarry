@@ -21,7 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
+        # Linux only: macOS minutes cost ten times as much, and the macOS
+        # release binaries are cross-compiled (static, no cgo) by dist.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -41,8 +43,10 @@ jobs:
         run: make build && ./bin/quarry --version
 
   # The same tests against real servers: the oldest and newest versions
-  # quarry supports.
+  # quarry supports. On main, tags and the weekly run, not on each pull
+  # request: they are the slowest jobs.
   live:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
