@@ -43,4 +43,5 @@ lists lessons that apply here:
   fuzz anything that parses.
 - `make check` before committing; `make frames` to look at every view as text; `make fuzz` for the parsers.
 - Every view must fill every size in every theme (`frametest`), and mono must stay readable.
-- tuikit is private: the Makefile sets GOPRIVATE.
+- quarry and tuikit are public: commit as the GitHub noreply address (set in each repo's git config), never a
+  personal email.

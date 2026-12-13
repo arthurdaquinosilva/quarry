@@ -11,11 +11,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # tuikit is a private module: fetch it from GitHub directly, with a
-  # read-only deploy key, instead of the public module proxy.
-  GOPRIVATE: github.com/arthurdaquinosilva/*
-
 jobs:
   test:
     strategy:
@@ -30,9 +25,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: gofmt
         run: test -z "$(gofmt -l .)"
       - name: vet
@@ -75,9 +67,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: test against PostgreSQL ${{ matrix.postgres }} and MySQL ${{ matrix.mysql }}
         env:
           QUARRY_PG: postgres://postgres:quarry-test@localhost:55432/postgres?sslmode=disable
@@ -91,9 +80,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
       - name: man page
@@ -109,9 +95,6 @@ jobs:
           # issues fixed in it, which is what releases are built with.
           go-version: stable
           check-latest: true
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
@@ -122,9 +105,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: fuzz every parser
         run: make fuzz FUZZTIME=${{ github.event_name == 'schedule' && '5m' || '15s' }}
       - name: keep failing inputs
@@ -141,8 +121,5 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: ./.github/actions/tuikit
-        with:
-          key: ${{ secrets.TUIKIT_DEPLOY_KEY }}
       - name: cross-compile every release binary, static
         run: make dist

@@ -79,7 +79,8 @@ Values from a database are hostile text: quarry shows control characters as `␛
 value retitle your terminal (the demo's customer 1337 tries).
 
 Release binaries for Linux and macOS (amd64, arm64) are on the
-[releases page](https://github.com/arthurdaquinosilva/quarry/releases), with `SHA256SUMS`. From source:
+[releases page](https://github.com/arthurdaquinosilva/quarry/releases), with `SHA256SUMS`. With Go 1.26 or newer:
+`go install github.com/arthurdaquinosilva/quarry/cmd/quarry@latest`. From source:
 
 ```sh
 make demo                                       # a made-up shop database, in SQLite
@@ -96,5 +97,4 @@ make fuzz                                       # the lexer, splitter, completio
 
 All three stages are done. Next: what using quarry every day asks for.
 
-It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
-private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).
+It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit).

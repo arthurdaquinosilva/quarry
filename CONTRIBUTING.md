@@ -13,10 +13,8 @@ make lint             # staticcheck, govulncheck, the man page
 ```
 
 Go 1.26 or newer (go.mod asks for the 1.27.5 toolchain, which go fetches). The UI kit,
-[tuikit](https://github.com/arthurdaquinosilva/tuikit), is a private module for now: you need read access, and Go must
-fetch it directly rather than through the public proxy. The Makefile sets this up; for plain `go` commands, run
-`go env -w GOPRIVATE=github.com/arthurdaquinosilva/*` once. To change quarry and tuikit together, check tuikit out next
-to quarry and run `go work init . ../tuikit` (go.work is not committed).
+[tuikit](https://github.com/arthurdaquinosilva/tuikit), is an ordinary Go module. To change quarry and tuikit together,
+check tuikit out next to quarry and run `go work init . ../tuikit` (go.work is not committed).
 
 ## How the code is laid out
 

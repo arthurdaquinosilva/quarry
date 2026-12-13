@@ -3,10 +3,6 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 FUZZTIME ?= 30s
 
-# tuikit is a private module: fetch it from GitHub with your git
-# credentials rather than the public module proxy.
-export GOPRIVATE ?= github.com/arthurdaquinosilva/*
-
 PREFIX  ?= /usr/local
 MANDIR  ?= $(PREFIX)/share/man/man1
 
@@ -47,9 +43,9 @@ dist: ## release binaries: static Linux and macOS, amd64 and arm64
 	cd dist && shasum -a 256 $(BINARY)-* > SHA256SUMS
 	@ls -lh dist
 
-# install never builds as root: under sudo, go may not be on the PATH and
-# root cannot fetch the private tuikit with your credentials. Build with
-# make first, as yourself.
+# install never builds as root: under sudo, go may not be on the PATH,
+# and the module cache would end up owned by root. Build with make first,
+# as yourself.
 install: ## install the binary and man page under $(PREFIX): make, then sudo make install
 	@if [ "$$(id -u)" != 0 ]; then $(MAKE) --no-print-directory build; \
 	elif [ ! -x bin/$(BINARY) ]; then \
