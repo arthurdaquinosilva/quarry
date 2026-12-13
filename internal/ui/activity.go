@@ -69,6 +69,11 @@ func (m Model) noSessions() bool { return m.db != nil && m.db.Dialect == sqltext
 // activityDue reports whether the view should read the server again.
 func (m Model) activityDue() bool {
 	a := m.activity
+	if m.noSessions() && a.sizes != nil {
+		// SQLite has no sessions to watch, and its sizes come from reading
+		// every page of the file: read once, again on r or a new catalog.
+		return false
+	}
 	return m.tab == tabActivity && !m.help && m.state == connected && !m.showsPicker() && !a.loading && !a.paused &&
 		(a.at.IsZero() || time.Since(a.at) >= refreshEvery)
 }
@@ -81,8 +86,12 @@ func (m Model) loadActivity() (Model, tea.Cmd) {
 	d, gen, all := m.db, m.activity.gen, m.activity.all
 	withSizes := m.activity.sizesView || m.activity.sizes == nil || m.noSessions()
 	sessions := !m.noSessions()
+	timeout := 10 * time.Second
+	if !sessions {
+		timeout = 2 * time.Minute // dbstat reads the whole file
+	}
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 		msg := activityMsg{gen: gen, withSz: withSizes}
 		if sessions {

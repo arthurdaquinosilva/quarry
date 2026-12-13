@@ -223,7 +223,7 @@ func ListSaved(dir string) ([]Saved, error) {
 	}
 	var out []Saved
 	for _, e := range ents {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") || strings.HasPrefix(e.Name(), ".") {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
@@ -276,7 +276,29 @@ func Save(dir, name, sql string) (string, error) {
 		return "", err
 	}
 	text := strings.TrimSpace(sql) + "\n"
-	if err := os.WriteFile(filepath.Join(dir, n+".sql"), []byte(text), 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir, ".saving-*.sql")
+	if err != nil {
+		return "", fmt.Errorf("saving %s: %w", n, err)
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.WriteString(text)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", fmt.Errorf("saving %s: %w", n, err)
+	}
+	// Names differing only in case are one query, as on macOS's file
+	// system: on Linux's, the old file would stay beside the new one.
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if old := e.Name(); old != n+".sql" && strings.EqualFold(old, n+".sql") {
+			if err := os.Remove(filepath.Join(dir, old)); err != nil {
+				return "", fmt.Errorf("replacing %s: %w", strings.TrimSuffix(old, ".sql"), err)
+			}
+		}
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, n+".sql")); err != nil {
 		return "", fmt.Errorf("saving %s: %w", n, err)
 	}
 	return n, nil

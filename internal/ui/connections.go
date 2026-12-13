@@ -146,7 +146,9 @@ func (m Model) open(p profile.Profile, pw string, save, asked bool) tea.Cmd {
 		if err != nil {
 			return connectedMsg{p: p, err: err, asked: asked}
 		}
-		cat, err := c.DB.Catalog(ctx)
+		cctx, ccancel := context.WithTimeout(context.Background(), catalogTimeout)
+		defer ccancel()
+		cat, err := c.DB.Catalog(cctx)
 		if err != nil {
 			c.Close()
 			return connectedMsg{p: p, err: err, asked: asked}
@@ -201,7 +203,7 @@ func (m Model) updateConn(msg tea.Msg) (Model, tea.Cmd) {
 		case msg.saved:
 			m.note, m.noteErr = "connected; the password is in the keychain now", false
 		}
-		var cmds []tea.Cmd
+		cmds := []tea.Cmd{m.loadSizes()}
 		for _, q := range m.queries {
 			cmds = append(cmds, m.openSession(q))
 		}

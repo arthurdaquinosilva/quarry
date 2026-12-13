@@ -5,6 +5,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- quarry and tuikit are public: `go install github.com/arthurdaquinosilva/quarry/cmd/quarry@latest` works, and
+  building needs no access to anything private.
+
+### Fixed
+- SQLite: connecting no longer reads the whole file. Table sizes come from dbstat, which reads every page; they are
+  now read after connecting and fill in when ready. The Activity view reads them once per visit (`r` again) rather
+  than every two seconds.
+- Reading a large catalog has its own two minutes, rather than sharing the 30 seconds given to connecting.
+- Saving a query under a name differing only in case replaced it on macOS but kept both on Linux; it replaces on
+  both now, and writes to a temporary file first.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added

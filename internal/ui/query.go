@@ -154,10 +154,36 @@ func (m Model) openSession(q *queryTab) tea.Cmd {
 func (m Model) reloadCatalog() tea.Cmd {
 	d := m.db
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), catalogTimeout)
 		defer cancel()
 		c, err := d.Catalog(ctx)
 		return catalogMsg{c, err}
+	}
+}
+
+// catalogTimeout bounds reading a catalog: thousands of tables take a
+// while, and the screen says it is reading meanwhile.
+const catalogTimeout = 2 * time.Minute
+
+type sizesMsg struct {
+	cat   *db.Catalog
+	sizes map[string]int64
+}
+
+// loadSizes reads SQLite's table sizes in the background, for cat.
+func (m Model) loadSizes() tea.Cmd {
+	d, cat := m.db, m.cat
+	if d == nil || cat == nil || d.Dialect != sqltext.SQLite {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		sizes, err := d.TableSizes(ctx)
+		if err != nil {
+			return nil // sizes stay unknown, as without dbstat
+		}
+		return sizesMsg{cat, sizes}
 	}
 }
 

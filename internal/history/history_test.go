@@ -110,3 +110,20 @@ func FuzzRedact(f *testing.F) {
 		}
 	})
 }
+
+// TestSaveReplacesOtherCase: a name differing only in case replaces the
+// query, on case-sensitive file systems (Linux) as on macOS's.
+func TestSaveReplacesOtherCase(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Save(dir, "order count", "select 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(dir, "Order Count", "select 2"); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, ".saving-left.sql"), []byte("x"), 0o600) // a crash's leftover
+	list, err := ListSaved(dir)
+	if err != nil || len(list) != 1 || list[0].Name != "Order Count" || !strings.Contains(list[0].SQL, "select 2") {
+		t.Fatalf("%v %+v", err, list)
+	}
+}

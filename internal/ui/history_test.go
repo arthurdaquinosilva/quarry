@@ -66,7 +66,7 @@ func TestSaveQuery(t *testing.T) {
 		t.Fatalf("no question before replacing: %+v", q)
 	}
 	h := press(m, "y", "alt+h")
-	if !strings.Contains(frame(h), "★") || !strings.Contains(frame(h), "order count") {
+	if !strings.Contains(frame(h), "★") || !strings.Contains(frame(h), "Order Count") {
 		t.Fatalf("\n%s", frame(h))
 	}
 	d := press(h, "ctrl+d", "y")
