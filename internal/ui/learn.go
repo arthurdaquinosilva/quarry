@@ -107,4 +107,14 @@ var topics = []learn.Topic{
 			"The grid's edits are safe at any level. When you apply them, each row is read again with SELECT … FOR UPDATE, which locks it until the transaction ends, and each value you change must still be the value you saw: if someone changed it meanwhile, the whole transaction is rolled back and their change is kept. This is optimistic concurrency: no lock is held while you think, only while the changes are written.",
 		},
 	},
+	{
+		Title:  "Replication: the same writes, somewhere else",
+		Source: "PostgreSQL: pg_stat_replication, pg_replication_slots · MySQL: SHOW REPLICA STATUS",
+		Body: []string{
+			"A database already writes every change twice: first to its log, then to the tables. The log is what makes a crash survivable: on restart, the database replays it. Replication sends that same log to other servers, which replay it too. PostgreSQL ships its write-ahead log (WAL) a page of bytes at a time; MySQL ships its binary log, the changes as rows. A replica is a server that never stops recovering.",
+			"Asynchronous replication, the default, commits on the primary and sends the change afterwards: a commit is fast, but if the primary dies, the last changes may not have left it. Synchronous replication waits until a replica has the change before saying COMMIT: nothing acknowledged is lost, and every commit pays a round trip. PostgreSQL's synchronous_commit and MySQL's semi-synchronous plugin choose, per transaction or per server.",
+			"Lag is the distance between them. Reading from a replica means reading the past: a user who saves a form and reloads it from a replica may not see what they just wrote. pg_stat_replication on the primary shows each replica's sent, written, flushed and replayed positions, and how many seconds behind each is; a replica's pg_last_xact_replay_timestamp() says how old what it shows is.",
+			"A replication slot makes the primary keep the log until a replica has read it, so a replica that falls behind can catch up. A replica that is gone for good, with its slot left behind, makes the primary keep log forever, until its disk fills: an inactive slot in pg_replication_slots holding gigabytes is one of the classic ways a healthy database stops. Logical replication (publications and subscriptions in PostgreSQL) sends changes as rows rather than pages, so it can copy some tables, or move them between major versions.",
+		},
+	},
 }

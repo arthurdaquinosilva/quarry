@@ -72,8 +72,8 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
 - **Asks first** before DROP, TRUNCATE, and DELETE or UPDATE without WHERE.
 - **Schema**: tables and views with their size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
-- **Learn**: what pages, B-trees, statistics, plans, locks, MVCC, VACUUM and isolation levels have to do with what
-  you see.
+- **Learn**: what pages, B-trees, statistics, plans, locks, MVCC, VACUUM, isolation levels and replication have to
+  do with what you see.
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
@@ -94,7 +94,7 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-Stage 3 is done. Next: replication in Learn, and what using quarry every day asks for.
+All three stages are done. Next: what using quarry every day asks for.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
 private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

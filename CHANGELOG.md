@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Added
 - Relations: `r` in the Schema view draws the table between the tables it references and those that reference it,
   a line from each foreign key's column to the column it meets; `enter` walks to a neighbour and `esc` back. `x`
@@ -18,6 +20,7 @@ versions follow [Semantic Versioning](https://semver.org/).
   it in one transaction; for MySQL, which commits each table change, the header says so. SQLite tables that change
   are rebuilt as its manual describes. A rename shows as a drop and an add; types, functions, sequences and grants
   are not compared.
+- Learn: replication, the write-ahead and binary logs, synchronous or not, lag, and the slot that fills a disk.
 
 ## [0.3.0] - 2026-12-12
 
@@ -100,7 +103,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.2.0
 [0.1.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.1.0
