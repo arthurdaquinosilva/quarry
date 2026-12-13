@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/arthurdaquinosilva/quarry/internal/history"
 	tea "github.com/charmbracelet/bubbletea"
 	"os"
 	"path/filepath"
@@ -28,6 +29,9 @@ var shots = []struct{ file, title string }{
 	{"script", "quarry: a script, run statement by statement"},
 	{"plan", "quarry: EXPLAIN ANALYZE, the slow step and why"},
 	{"activity", "quarry: who blocks whom"},
+	{"edits", "quarry: changes queued in the grid"},
+	{"review", "quarry: the changes as SQL, one transaction"},
+	{"history", "quarry: history and saved queries"},
 }
 
 var shotKeys = map[string][]string{
@@ -38,7 +42,11 @@ var shotKeys = map[string][]string{
 	"schema":   {"esc", "2", "down", "down", "down", "down", "down"},
 	"ddl":      {"esc", "2", "down", "down", "down", "down", "down", "d"},
 	"danger":   {"type:delete from reviews;", "ctrl+r"},
-	"value":    {"type:select id, rating, body from reviews where body like 'Great%';", "ctrl+r", "right", "right", "enter"},
+	"edits": {"type:select id, name, email, country from customers order by id;", "ctrl+r", "l", "c", "ctrl+u", "type:Ada Lovelace", "enter",
+		"down", "down", "D", "down", "down", "l", "l", "c", "ctrl+u", "type:PT", "enter", "down"},
+	"review": {"type:select id, name, email, country from customers order by id;", "ctrl+r", "l", "c", "ctrl+u", "type:Ada Lovelace", "enter",
+		"down", "down", "D", "down", "down", "l", "l", "c", "ctrl+u", "type:PT", "enter", "w"},
+	"value": {"type:select id, rating, body from reviews where body like 'Great%';", "ctrl+r", "right", "right", "enter"},
 	"script": {"type:create temp table restock as select id, stock from products where stock < 20;", "enter",
 		"type:update products set stock = stock + 50 where id in (select id from restock);", "enter",
 		"type:insert into categories (name) values ('Clearance');", "enter",
@@ -98,6 +106,14 @@ func TestScreenshots(t *testing.T) {
 			m = savedModel(t, 130, 38)
 		case "plan":
 			m = pgPlanModel(t, 130, 38)
+		case "history":
+			hm, _, saved := histModel(t)
+			history.Save(saved, "top customers by revenue", "select c.name, sum(o.total_cents) / 100.0 as revenue\nfrom customers c\njoin orders o on o.customer_id = c.id\ngroup by c.name\norder by revenue desc\nlimit 10;")
+			hm, _ = hm.Update(tea.WindowSizeMsg{Width: 130, Height: 38})
+			for _, q := range []string{"select count(*) from orders where status = 'paid';", "select * from customers where country = 'JP';", "select nope from orders;", "select status, count(*) from orders group by status;"} {
+				hm = press(hm, "ctrl+u", "type:"+q, "ctrl+r", "e")
+			}
+			m = press(hm, "alt+h", "down")
 		case "activity":
 			sm := sessionsModel(t).(Model)
 			m, _ = sm.Update(tea.WindowSizeMsg{Width: 130, Height: 38})
