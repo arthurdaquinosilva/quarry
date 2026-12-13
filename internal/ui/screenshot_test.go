@@ -32,6 +32,8 @@ var shots = []struct{ file, title string }{
 	{"edits", "quarry: changes queued in the grid"},
 	{"review", "quarry: the changes as SQL, one transaction"},
 	{"history", "quarry: history and saved queries"},
+	{"relations", "quarry: a table's relations, column to column"},
+	{"compare", "quarry: two schemas compared, and the migration"},
 }
 
 var shotKeys = map[string][]string{
@@ -114,6 +116,12 @@ func TestScreenshots(t *testing.T) {
 				hm = press(hm, "ctrl+u", "type:"+q, "ctrl+r", "e")
 			}
 			m = press(hm, "alt+h", "down")
+		case "relations":
+			m = press(toTable(t, press(demoModel(t, 130, 38), "esc", "2"), "orders"), "r")
+		case "compare":
+			cm, _ := compareModel(t)
+			cm, _ = cm.Update(tea.WindowSizeMsg{Width: 130, Height: 38})
+			m = press(pick(press(cm, "esc", "2", "="), "next"), "enter", "down", "down")
 		case "activity":
 			sm := sessionsModel(t).(Model)
 			m, _ = sm.Update(tea.WindowSizeMsg{Width: 130, Height: 38})

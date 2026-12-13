@@ -57,6 +57,19 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   themselves; **import** (`i` in the schema browser) CSV, TSV, JSON or Parquet into a table, all rows or none.
 - **History** (`alt+h`): every statement run, passwords masked, and the queries you saved by name (`alt+s`), as
   `.sql` files you can keep in git.
+- **Relations** (`r` in the schema browser): the table, the tables it references on the left and those referencing
+  it on the right, a line from each foreign key's column to the key it meets. `enter` walks to a neighbour; `x`
+  writes the whole schema as a Mermaid diagram (which GitHub draws) or Graphviz DOT.
+
+  ![a table's relations](docs/relations.svg)
+
+- **Compare** (`=` in the schema browser) the schema with another saved connection's: every table, column, key,
+  constraint, index and view that differs, what changing it does (locks, rewrites, data lost), and the migration
+  that makes one like the other, ordered so it runs. `s` swaps sides, `w` writes it to a file, `e` opens it in the
+  editor. quarry never runs it on its own.
+
+  ![two schemas compared](docs/compare.svg)
+
 - **Asks first** before DROP, TRUNCATE, and DELETE or UPDATE without WHERE.
 - **Schema**: tables and views with their size, estimated rows, columns, indexes, foreign keys both ways, and DDL.
 - **Learn**: what pages, B-trees, statistics, plans, locks, MVCC, VACUUM and isolation levels have to do with what
@@ -81,7 +94,7 @@ make fuzz                                       # the lexer, splitter, completio
 
 ## Next
 
-The rest of stage 3: schema diff with a generated migration, and ER diagrams.
+Stage 3 is done. Next: replication in Learn, and what using quarry every day asks for.
 
 It shares its look with pulse, harbor and grove through [tuikit](https://github.com/arthurdaquinosilva/tuikit), a
 private module for now: you need read access to it (the Makefile sets `GOPRIVATE`).

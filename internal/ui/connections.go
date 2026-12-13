@@ -70,7 +70,7 @@ func (m Model) list() []profile.Profile {
 // closeAll ends every session and the connection, keeping the editors'
 // text.
 func (m *Model) closeAll() {
-	m.diff, m.comparing = nil, false
+	m.diff, m.comparing, m.er = nil, false, nil
 	for _, q := range m.queries {
 		q.close()
 		q.sess, q.res, q.err, q.running, q.pending, q.sessErr = nil, nil, nil, false, "", nil

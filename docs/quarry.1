@@ -155,6 +155,31 @@ In the Schema view: import a
 .IR .csv ", " .tsv ", " .json ", " .jsonl " or " .parquet
 file into the table, its columns matched by name, in one transaction.
 .TP
+.B r
+In the Schema view: the table's relations, the tables it references
+on the left and those referencing it on the right, joined column to
+column.
+.B enter
+walks to the selected one,
+.B x
+writes the schema's diagram to a file named
+.IR .md " or " .mmd
+(Mermaid) or
+.I .dot
+(Graphviz).
+.TP
+.B =
+In the Schema view: compare the schema with another saved
+connection's and show the migration that makes one like the other,
+each change with what it locks or destroys.
+.B s
+swaps sides,
+.B w
+writes the migration to a file,
+.B e
+opens it in the editor.
+quarry never runs it on its own.
+.TP
 .BR c ", " N ", " D
 In the result of a SELECT from one table with a primary key: change
 the value, set it to NULL, delete the row.
