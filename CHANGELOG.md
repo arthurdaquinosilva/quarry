@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
 ### Changed
 - quarry and tuikit are public: `go install github.com/arthurdaquinosilva/quarry/cmd/quarry@latest` works, and
   building needs no access to anything private.
@@ -16,6 +18,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Reading a large catalog has its own two minutes, rather than sharing the 30 seconds given to connecting.
 - Saving a query under a name differing only in case replaced it on macOS but kept both on Linux; it replaces on
   both now, and writes to a temporary file first.
+- `quarry --version` says the version when installed with `go install`, not "dev".
 
 ## [0.4.0] - 2026-12-12
 
@@ -115,7 +118,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/arthurdaquinosilva/quarry/releases/tag/v0.2.0
