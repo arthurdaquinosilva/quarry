@@ -16,6 +16,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
+	"github.com/arthurdaquinosilva/quarry/internal/settings"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
 	"github.com/arthurdaquinosilva/tuikit/widget"
@@ -92,6 +93,7 @@ func (m *Model) newQuery(text string) *queryTab {
 		}
 	}
 	q := &queryTab{id: m.nextID, name: fmt.Sprintf("Query %d", n), ed: editor.New(text), sortCol: -1, errAt: -1}
+	q.ed.SetVi(m.set.Vi)
 	m.queries = append(m.queries, q)
 	m.qi = len(m.queries) - 1
 	return q
@@ -414,6 +416,8 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+t":
 		nq := m.newQuery("")
 		return m, m.openSession(nq)
+	case "ctrl+v":
+		return m.toggleVi()
 	case "ctrl+w":
 		if len(m.queries) == 1 {
 			m.note = "the last tab stays open"
@@ -492,6 +496,9 @@ func (m Model) cancel(q *queryTab) (Model, tea.Cmd) {
 
 func (m Model) editorKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	q := m.q()
+	if q.comp != nil && msg.String() == "esc" && q.ed.Vi() {
+		q.comp = nil // vi's esc closes the list and leaves insert mode
+	}
 	if q.comp != nil {
 		if mm, cmd, ok := m.completionKey(msg); ok {
 			return mm, cmd
@@ -501,9 +508,15 @@ func (m Model) editorKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+r", "f5":
 		return m.runCurrent()
 	case "esc":
-		q.focus = focusGrid
-		return m, nil
+		if !q.ed.WantsEsc() {
+			q.focus = focusGrid
+			return m, nil
+		}
+		q.comp = nil
 	case "ctrl+@", "ctrl+ ", "ctrl+space":
+		if !q.ed.Typing() {
+			return m, nil
+		}
 		m.openCompletion(q, true)
 		return m, nil
 	}
@@ -512,10 +525,33 @@ func (m Model) editorKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	before := q.ed.Version()
 	q.ed.Key(msg, max(1, widget.CardBody(eh)-1))
 	q.errAt = -1
-	if q.ed.Version() != before && msg.Type == tea.KeyRunes {
-		m.openCompletion(q, false)
-	} else if q.ed.Version() != before {
+	switch {
+	case !q.ed.Typing():
 		q.comp = nil
+	case q.ed.Version() != before && msg.Type == tea.KeyRunes:
+		m.openCompletion(q, false)
+	case q.ed.Version() != before:
+		q.comp = nil
+	}
+	return m, nil
+}
+
+// toggleVi turns vi keys on or off in every tab, and keeps the choice.
+func (m Model) toggleVi() (tea.Model, tea.Cmd) {
+	m.set.Vi = !m.set.Vi
+	for _, q := range m.queries {
+		q.ed.SetVi(m.set.Vi)
+		q.comp = nil
+	}
+	m.note, m.noteErr = "vi keys off", false
+	if m.set.Vi {
+		m.note = "vi keys on: esc to normal mode, i to type; ctrl+v turns them off"
+		m.q().focus = focusEditor
+	}
+	if m.opts.SettingsPath != "" {
+		if err := settings.Save(m.opts.SettingsPath, m.set); err != nil {
+			m.note, m.noteErr = "vi keys changed, but not saved: "+err.Error(), true
+		}
 	}
 	return m, nil
 }

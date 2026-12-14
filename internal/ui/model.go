@@ -19,6 +19,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/secret"
+	"github.com/arthurdaquinosilva/quarry/internal/settings"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
 	"github.com/arthurdaquinosilva/tuikit/format"
 	"github.com/arthurdaquinosilva/tuikit/learn"
@@ -81,6 +82,10 @@ type Options struct {
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration
+	// Settings are the preferences, kept at SettingsPath when they change
+	// in the app (nowhere when it is empty).
+	Settings     settings.Settings
+	SettingsPath string
 }
 
 // connState is where the connection stands.
@@ -100,6 +105,7 @@ type Model struct {
 	help    bool
 	helpOff int
 	opts    Options
+	set     settings.Settings
 	learn   viewport.Model
 
 	state    connState
@@ -150,7 +156,7 @@ type prompt struct {
 
 // New returns the initial model.
 func New(opts Options) Model {
-	m := Model{opts: opts, learn: viewport.New(0, 0), profiles: opts.Profiles}
+	m := Model{opts: opts, set: opts.Settings, learn: viewport.New(0, 0), profiles: opts.Profiles}
 	m.schema.open = map[string]bool{}
 	m.newQuery("")
 	if opts.Start != nil {

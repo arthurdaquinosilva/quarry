@@ -34,6 +34,15 @@ var helpGroups = []chrome.Group{
 		{Keys: "ctrl+k  ctrl+u", Desc: "delete to the end, the start of the line"},
 		{Keys: "alt+← alt+→", Desc: "a word left, right; alt+backspace deletes one"},
 	}},
+	{Title: "Vi keys (ctrl+v turns them on and off)", Items: []chrome.Binding{
+		{Keys: "esc  i a I A o O", Desc: "normal mode; back to typing"},
+		{Keys: "h j k l w b e 0 ^ $", Desc: "move; gg G { } % f t ; , too, with counts"},
+		{Keys: "d c y > <  gu gU g~", Desc: "operators: dw, ciw, di(, ya\", 3dd, >>, gUiw"},
+		{Keys: "x X s S r J p P ~ D C Y", Desc: "edit in place"},
+		{Keys: "v V", Desc: "select characters, lines; then an operator"},
+		{Keys: "/ ? n N * #", Desc: "search"},
+		{Keys: "u  ctrl+y  .", Desc: "undo, redo (ctrl+r runs), repeat the last change"},
+	}},
 	{Title: "Result", Items: []chrome.Binding{
 		{Keys: "↑↓←→  h j k l", Desc: "move between cells"},
 		{Keys: "0  $", Desc: "first, last column"},

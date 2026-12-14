@@ -19,6 +19,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/demo"
 	"github.com/arthurdaquinosilva/quarry/internal/history"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
+	"github.com/arthurdaquinosilva/quarry/internal/settings"
 	"github.com/arthurdaquinosilva/quarry/internal/ui"
 	"github.com/arthurdaquinosilva/tuikit/style"
 )
@@ -140,8 +141,10 @@ func main() {
 		os.Exit(runDoctor(*start, urlPassword))
 	}
 
+	setPath := settings.Path(path)
+	set, setErr := settings.Load(setPath)
 	opts := ui.Options{Version: version, Start: start, Profiles: saved, ProfilesPath: path,
-		History: history.Open(history.StatePath()), SavedDir: history.SavedDir()}
+		History: history.Open(history.StatePath()), SavedDir: history.SavedDir(), Settings: set, SettingsPath: setPath}
 	opts.Open = func(ctx context.Context, p profile.Profile, pw string) (*connect.Conn, error) {
 		if pw == "" && start != nil && p == *start {
 			pw = urlPassword
@@ -151,6 +154,8 @@ func main() {
 	model := ui.New(opts)
 	if loadErr != nil {
 		model = model.WithNote(loadErr.Error(), true)
+	} else if setErr != nil {
+		model = model.WithNote(setErr.Error(), true)
 	}
 	m, err := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	if fm, ok := m.(ui.Model); ok {

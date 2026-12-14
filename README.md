@@ -55,6 +55,9 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
 - **Export** a result or a table (`x`) to CSV, TSV, JSON, JSON lines, SQL, Markdown or Parquet, streaming the values
   themselves; **import** (`i` in the schema browser) CSV, TSV, JSON or Parquet into a table, all rows or none.
+- **Vi keys** (`ctrl+v`, remembered): normal, insert and visual modes, counts, operators with motions and text
+  objects (`ciw`, `di(`, `ya"`, `3dd`, `gUiw`), `/` search, `.` to repeat. `ctrl+r` still runs the statement under
+  the cursor; redo is `ctrl+y`.
 - **History** (`ctrl+l`): every statement run, passwords masked, and the queries you saved by name (`ctrl+s`), as
   `.sql` files you can keep in git.
 - **Relations** (`r` in the schema browser): the table, the tables it references on the left and those referencing

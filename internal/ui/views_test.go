@@ -8,8 +8,11 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/editor"
 	"github.com/arthurdaquinosilva/quarry/internal/plan"
+	"github.com/arthurdaquinosilva/quarry/internal/settings"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
+	"path/filepath"
 )
 
 func TestExplainShowsThePlan(t *testing.T) {
@@ -137,5 +140,55 @@ func TestKeysWithoutAlt(t *testing.T) {
 	hm, _, _ := histModel(t)
 	if s := press(hm, sel, "ctrl+s").(Model); s.prompt == nil {
 		t.Errorf("ctrl+s did not ask for a name: %q", s.note)
+	}
+}
+
+func TestViKeys(t *testing.T) {
+	dir := t.TempDir()
+	m := demoModel(t, 120, 40)
+	mm := m.(Model)
+	mm.opts.SettingsPath = filepath.Join(dir, "settings.toml")
+	m = press(mm, "ctrl+v")
+	if !m.(Model).set.Vi || !m.(Model).q().ed.Vi() {
+		t.Fatal("ctrl+v did not turn vi keys on")
+	}
+	if s, err := settings.Load(filepath.Join(dir, "settings.toml")); err != nil || !s.Vi {
+		t.Errorf("not saved: %+v %v", s, err)
+	}
+	if f := frame(m); !strings.Contains(f, "NORMAL") {
+		t.Errorf("no mode shown:\n%s", f)
+	}
+	m = press(m, "i", "type:select 1 as one from orde")
+	if m.(Model).q().comp == nil {
+		t.Fatal("no completion while typing")
+	}
+	m = press(m, "esc", "d", "a", "w", "d", "a", "w")
+	if q := m.(Model).q(); q.ed.Mode() != editor.Normal || q.comp != nil {
+		t.Fatalf("esc with the list open: %v, list %v, %q", q.ed.Mode(), q.comp != nil, q.ed.Text())
+	}
+	m = press(m, "A", "type:;", "esc")
+	if q := m.(Model).q(); q.ed.Mode() != editor.Normal || q.focus != focusEditor || q.ed.Text() != "select 1 as one;" {
+		t.Fatalf("after typing: %v %v %q", q.ed.Mode(), q.focus, q.ed.Text())
+	}
+	m = press(m, "0", "w", "c", "w", "type:42", "esc", "ctrl+r")
+	q := m.(Model).q()
+	if q.ed.Text() != "select 42 as one;" || q.err != nil || q.res == nil {
+		t.Fatalf("cw then run: %q %v", q.ed.Text(), q.err)
+	}
+	// In normal mode, letters are commands, not text, and open no
+	// completion.
+	m = press(m, "e")
+	if m.(Model).q().comp != nil {
+		t.Error("completion opened in normal mode")
+	}
+	// esc with nothing half typed leaves the editor, as without vi.
+	if q := press(m, "esc").(Model).q(); q.focus != focusGrid {
+		t.Error("esc in normal mode stayed in the editor")
+	}
+	if q := press(m, "d", "esc").(Model).q(); q.focus != focusEditor {
+		t.Error("esc dropping a half command left the editor")
+	}
+	if m = press(m, "ctrl+v"); m.(Model).q().ed.Vi() {
+		t.Error("ctrl+v did not turn vi keys off")
 	}
 }

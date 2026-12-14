@@ -21,6 +21,7 @@ type Editor struct {
 	redo     []snap
 	lastKind string // what the last edit was, to merge typing into one undo step
 	version  int    // counts changes, for callers caching what they derive from the text
+	vi       vi     // vi keys, when on
 }
 
 type snap struct {
@@ -194,6 +195,12 @@ func (e *Editor) Newline() {
 // save records the state before an edit for undo; edits of the same
 // kind in a row, such as typing a word, undo together.
 func (e *Editor) save(kind string) {
+	if e.vi.session && kind != "vi" {
+		// Typing in one vi insert is one undo step, saved as it began.
+		e.redo = nil
+		e.lastKind = kind
+		return
+	}
 	if kind != e.lastKind || kind != "type" {
 		e.undo = append(e.undo, snap{e.Text(), e.row, e.col})
 		if len(e.undo) > 500 {
@@ -238,8 +245,21 @@ func (e *Editor) Redo() {
 func isWord(r rune) bool { return r == '_' || r == '$' || unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // Key handles an editing or moving key, and reports whether it was one.
-// page is how many lines a page up or down moves.
+// page is how many lines a page up or down moves. With vi keys on, every
+// key is vi's outside insert mode.
 func (e *Editor) Key(msg tea.KeyMsg, page int) bool {
+	if e.vi.on {
+		if e.vi.mode == Insert {
+			return e.insertKey(msg, page)
+		}
+		return e.viKey(msg, page)
+	}
+	return e.plainKey(msg, page)
+}
+
+// plainKey is a key as readline has it: what typing does without vi, and
+// in vi's insert mode.
+func (e *Editor) plainKey(msg tea.KeyMsg, page int) bool {
 	l := e.lines[e.row]
 	move := func(row, col int) {
 		e.row = max(0, min(len(e.lines)-1, row))
