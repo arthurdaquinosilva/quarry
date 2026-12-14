@@ -139,6 +139,7 @@ type Model struct {
 	prompt   *prompt
 	palette  *paletteState
 	top      topState
+	values   map[string][]string // each column's values, read once to complete strings
 	note     string
 	noteErr  bool
 }
@@ -163,6 +164,7 @@ type prompt struct {
 func New(opts Options) Model {
 	m := Model{opts: opts, set: opts.Settings, learn: viewport.New(0, 0), profiles: opts.Profiles}
 	m.schema.open = map[string]bool{}
+	m.values = map[string][]string{}
 	m.newQuery("")
 	if opts.Start != nil {
 		m.state, m.prof = connecting, *opts.Start
@@ -274,7 +276,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case activityMsg, activityTickMsg, signalMsg:
 		return m.updateActivity(msg)
-	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg, profileMsg:
+	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg, profileMsg, valuesMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:
 		return m.updateSchema(msg)

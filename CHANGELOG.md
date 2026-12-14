@@ -28,6 +28,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   put back when it opens again (`restore_tabs`). Strings are masked in a statement that may carry a secret.
 - A crash writes what happened to `~/.local/state/quarry/crash-*.txt`, keeps the tabs, and says where the report is;
   the terminal is put back as it was.
+- Completion of values: in a string after `=`, `<>` or `IN (`, the column's values are offered: PostgreSQL's enum
+  labels in their order, else the most common values from its statistics, else the most common among the rows,
+  counted in at most a second. Each column is read once.
 - Column profile: `p` on a result's column reads the whole result again, in a read-only transaction, and shows its
   nulls, distinct values (and whether it could be a key), range, text lengths and most common values as bars.
 - Top queries: `t` in Activity lists this database's statements by the time they took in all, from

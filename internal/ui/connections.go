@@ -82,6 +82,7 @@ func (m *Model) closeAll() {
 	m.conn, m.db, m.cat = nil, nil, nil
 	m.schema.reset(nil)
 	m.plan, m.activity, m.top = planState{}, activityState{}, topState{}
+	m.values = map[string][]string{}
 }
 
 // begin connects to p, first finding its password.

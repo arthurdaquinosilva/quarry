@@ -60,6 +60,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 - **Transactions**: the tab shows an open transaction, `C` commits and `R` rolls back; `T` switches to manual commit,
   where nothing is kept until you commit.
 - **Command palette** (`ctrl+p`): find any command by name.
+- **Completion of values**: `status = '` offers the column's values (enum labels, most common values).
 - **Column profile** (`p` in a result) and **Top queries** (`t` in Activity): what a column holds, and which
   statements cost the server most time.
 - **Formatting** (`ctrl+q`), **parameters** (`:name`, `$1`, `?` are asked for), and tabs that come back as you left

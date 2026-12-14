@@ -154,6 +154,13 @@ still runs; redo is
 Complete: tables, a table's columns after its alias, and after
 .B JOIN
 whole clauses along foreign keys.
+In a string after
+.BR = ,
+.B <>
+or
+.BR "IN (" ,
+completion offers the column's values: PostgreSQL's enum labels, else
+the most common values.
 .TP
 .B ctrl+o
 The connections: pick another, add one

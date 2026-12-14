@@ -326,6 +326,8 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updatePreview(msg)
 	case profileMsg:
 		return m.updateProfile(msg)
+	case valuesMsg:
+		return m.updateValues(msg)
 	case txMsg:
 		return m.updateTx(msg)
 	case sessionMsg:
@@ -565,23 +567,23 @@ func (m Model) editorKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !q.ed.Typing() {
 			return m, nil
 		}
-		m.openCompletion(q, true)
-		return m, nil
+		return m, m.openCompletion(q, true)
 	}
 	_, bh := chrome.BodySize(m.w, m.h)
 	eh, _ := queryLayout(bh)
 	before := q.ed.Version()
 	q.ed.Key(msg, max(1, widget.CardBody(eh)-1))
 	q.errAt = -1
+	var cmd tea.Cmd
 	switch {
 	case !q.ed.Typing():
 		q.comp = nil
-	case q.ed.Version() != before && msg.Type == tea.KeyRunes:
-		m.openCompletion(q, false)
+	case q.ed.Version() != before && (msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace):
+		cmd = m.openCompletion(q, false)
 	case q.ed.Version() != before:
 		q.comp = nil
 	}
-	return m, nil
+	return m, cmd
 }
 
 // toggleVi turns vi keys on or off in every tab, and keeps the choice.
