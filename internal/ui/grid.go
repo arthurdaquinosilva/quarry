@@ -44,7 +44,7 @@ func (m Model) queryView(w, h int) (string, []string) {
 
 	var hints []string
 	if q.focus == focusEditor {
-		hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("alt+r", "script"), chrome.Hint("ctrl+space", "complete"), chrome.Hint("ctrl+t", "new tab"),
+		hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("ctrl+g", "script"), chrome.Hint("ctrl+space", "complete"), chrome.Hint("ctrl+t", "new tab"),
 			chrome.Hint("ctrl+w", "close tab"), chrome.Hint("esc", "to the result")}
 		if q.comp != nil {
 			accept := "tab"

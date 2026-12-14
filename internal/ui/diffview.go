@@ -33,6 +33,7 @@ type diffState struct {
 	mine    *schemadiff.Snapshot // the open connection's
 	theirs  *schemadiff.Snapshot // the other's
 	reverse bool                 // false: make mine like theirs
+	renames map[string]bool      // the suggested renames chosen
 	changes []schemadiff.Change
 	cur     widget.Cursor
 }
@@ -59,8 +60,44 @@ func (d *diffState) have() *schemadiff.Snapshot {
 }
 
 func (d *diffState) compute() {
-	d.changes, d.err = schemadiff.Diff(d.want(), d.have())
+	d.changes, d.err = schemadiff.DiffWith(d.want(), d.have(), schemadiff.Options{Renames: d.renames})
 	d.cur = widget.Cursor{}
+}
+
+// toggleRename makes the selected change's suggested renames, or undoes
+// them, and keeps the selection on what they became.
+func (d *diffState) toggleRename(rows int) bool {
+	if len(d.changes) == 0 {
+		return false
+	}
+	keys := d.changes[d.cur.Pos].Renames
+	if len(keys) == 0 {
+		return false
+	}
+	if d.renames == nil {
+		d.renames = map[string]bool{}
+	}
+	all := true
+	for _, k := range keys {
+		all = all && d.renames[k]
+	}
+	for _, k := range keys {
+		if all {
+			delete(d.renames, k)
+		} else {
+			d.renames[k] = true
+		}
+	}
+	d.compute()
+	for i, c := range d.changes {
+		for _, k := range c.Renames {
+			if k == keys[0] {
+				d.cur.Move(i, len(d.changes), rows)
+				return true
+			}
+		}
+	}
+	return true
 }
 
 // pickToCompare shows the connections, to choose the one to compare with.
@@ -187,7 +224,12 @@ func (m Model) diffKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	case "s":
 		if d.mine != nil {
 			d.reverse = !d.reverse
+			d.renames = nil // named the other way round now
 			d.compute()
+		}
+	case "r":
+		if d.mine != nil && !d.toggleRename(rows) {
+			m.note = "r renames where a dropped and an added column or table look alike: this change is not one"
 		}
 	case "w":
 		if d.mine != nil {
@@ -207,7 +249,7 @@ func (m Model) migration() string {
 }
 
 // migrationToEditor puts the migration in a new query tab, to read and
-// run as a script (alt+r), when it is for the open connection.
+// run as a script (ctrl+g), when it is for the open connection.
 func (m Model) migrationToEditor() (Model, tea.Cmd) {
 	d := m.diff
 	if d.reverse {
@@ -222,7 +264,7 @@ func (m Model) migrationToEditor() (Model, tea.Cmd) {
 	q.name = "Migration"
 	q.ed.SetOffset(0)
 	m.tab = tabQuery
-	m.note, m.noteErr = "read it, then alt+r runs it as a script, asking before what destroys data", false
+	m.note, m.noteErr = "read it, then ctrl+g runs it as a script, asking before what destroys data", false
 	return m, m.openSession(q)
 }
 
@@ -284,14 +326,24 @@ func (m Model) diffView(w, h int) (string, []string) {
 		}
 	}
 	title := fmt.Sprintf("Make %s like %s", safe.Line(have.Label), safe.Line(want.Label))
-	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("s", "swap sides"), chrome.Hint("w", "write the migration")}
+	hints := []string{chrome.Hint("↑↓", "select")}
+	if len(d.changes) > 0 {
+		if ch := d.changes[min(d.cur.Pos, len(d.changes)-1)]; len(ch.Renames) > 0 {
+			if strings.Contains(ch.Text, " renamed to ") {
+				hints = append(hints, chrome.Hint("r", "drop and add instead"))
+			} else {
+				hints = append(hints, chrome.Hint("r", "rename instead"))
+			}
+		}
+	}
+	hints = append(hints, chrome.Hint("s", "swap sides"), chrome.Hint("w", "write the migration"))
 	if !d.reverse && len(d.changes) > 0 {
 		hints = append(hints, chrome.Hint("e", "to the editor"))
 	}
 	hints = append(hints, back...)
 	if len(d.changes) == 0 {
 		body := []string{style.FG(colOK()).Render("✓ ") + style.S.Big.Render("The schemas match"), ""}
-		body = append(body, wrap(style.S.Muted, "Tables, columns, keys, constraints, indexes and views are the same. Types, functions, sequences and grants are not compared.", inner)...)
+		body = append(body, wrap(style.S.Muted, "Tables, columns, keys, constraints, indexes, views and enum types are the same. Functions, sequences, other types and grants are not compared.", inner)...)
 		return widget.Card(title, "", body, w, h, true), hints
 	}
 	lw := max(40, w*11/20)

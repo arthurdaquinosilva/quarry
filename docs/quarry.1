@@ -103,13 +103,13 @@ Print the version and exit.
 .B ctrl+r
 Run the statement under the cursor, marked in the editor's margin.
 .TP
-.BR alt+r " or " f6
+.BR ctrl+g ", " alt+r " or " f6
 Run the whole script, statement by statement, stopping at the first
 error or on
 .BR ctrl+c .
 It asks once when a statement destroys data or writes to production.
 .TP
-.BR alt+e " or " f7
+.BR ctrl+x ", " alt+e " or " f7
 Explain the statement under the cursor, in the Plan view.
 .TP
 .B ctrl+space
@@ -134,14 +134,14 @@ the session. quarry asks first.
 In the Activity view: the biggest tables, with indexes, dead rows and
 the last vacuum; again for the sessions.
 .TP
-.B alt+h
+.BR ctrl+l " or " alt+h
 History and saved queries: type to narrow,
 .B enter
 puts the statement in the editor,
 .B ctrl+d
 deletes a saved one.
 .TP
-.B alt+s
+.BR ctrl+s " or " alt+s
 Save the statement under the cursor by name.
 .TP
 .B x
@@ -172,6 +172,10 @@ writes the schema's diagram to a file named
 In the Schema view: compare the schema with another saved
 connection's and show the migration that makes one like the other,
 each change with what it locks or destroys.
+Where a dropped column or table and an added one look alike, the
+change says so:
+.B r
+makes the pair a rename, which keeps the data.
 .B s
 swaps sides,
 .B w

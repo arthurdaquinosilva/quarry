@@ -113,3 +113,29 @@ func TestSessionsTree(t *testing.T) {
 		t.Errorf("question %+v", q)
 	}
 }
+
+// TestKeysWithoutAlt checks the keys that stand in for alt ones, which a
+// macOS terminal sends only when Option is set to act as Meta.
+func TestKeysWithoutAlt(t *testing.T) {
+	sel := "type:select count(*) from orders;"
+	for _, k := range []string{"ctrl+x", "f7"} {
+		if m := press(demoModel(t, 120, 40), sel, k).(Model); m.tab != tabPlan || m.plan.p == nil {
+			t.Errorf("%s did not explain: tab %v, err %v", k, m.tab, m.plan.err)
+		}
+	}
+	m := press(demoModel(t, 120, 40), "type:select 1; select 2;", "ctrl+g")
+	if q := m.(Model).q(); q.err != nil || q.res == nil {
+		t.Errorf("ctrl+g did not run the script: %v", q.err)
+	}
+	h := press(demoModel(t, 120, 40), "ctrl+l")
+	if h.(Model).hist == nil {
+		t.Error("ctrl+l did not open the history")
+	}
+	if press(h, "ctrl+l").(Model).hist != nil {
+		t.Error("ctrl+l did not close the history")
+	}
+	hm, _, _ := histModel(t)
+	if s := press(hm, sel, "ctrl+s").(Model); s.prompt == nil {
+		t.Errorf("ctrl+s did not ask for a name: %q", s.note)
+	}
+}

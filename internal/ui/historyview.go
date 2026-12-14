@@ -221,7 +221,7 @@ func (m Model) saveQuery() (Model, tea.Cmd) {
 		if err != nil {
 			m.note, m.noteErr = err.Error(), true
 		} else {
-			m.note, m.noteErr = "saved "+n+": alt+h finds it", false
+			m.note, m.noteErr = "saved "+n+": ctrl+l finds it", false
 		}
 		return m, nil
 	}
@@ -260,7 +260,7 @@ func (m Model) historyView(w, h int) (string, []string) {
 		Rows:   len(p.items),
 		Cursor: p.cur,
 		Above:  []string{style.S.Muted.Render("find ") + inputView(p.find)},
-		Empty:  "nothing yet: statements you run, and queries you save with alt+s, appear here",
+		Empty:  "nothing yet: statements you run, and queries you save with ctrl+s, appear here",
 		Cell: func(i int, c widget.Column, sel bool) string {
 			it := p.items[i]
 			paint := func(st lipgloss.Style, v string) string {

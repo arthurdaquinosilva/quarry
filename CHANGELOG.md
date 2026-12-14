@@ -5,6 +5,28 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+- Schema diff compares PostgreSQL's enum types: a new type is created before the columns that use it, new values
+  are added in place, and a type whose values were removed or reordered is made again with every column of it
+  converted.
+- Schema diff compares identity and generated columns. A column that becomes an identity gets its sequence set past
+  the largest value already there, so new rows do not collide.
+- Renames: where a dropped column or table and an added one look alike, the diff says so, and `r` makes the pair a
+  rename, which keeps the data. A constraint or index that differs only by its name is renamed, not rebuilt.
+- `ctrl+x` explains, `ctrl+g` runs the whole script, `ctrl+l` opens the history and `ctrl+s` saves the query:
+  macOS terminals send the alt keys only when Option is set to act as Meta. The alt and function keys still work.
+- `make playground` loads a made-up shop into the test PostgreSQL, with an older copy of its schema to compare.
+
+### Fixed
+- Schema diff on PostgreSQL read names relative to the connection's search path, so a schema on the path and one
+  off it never matched, and a view created from one could read the other's tables. It now reads every name with
+  its schema.
+- Changing a column's type kept a default of the old type, which PostgreSQL refuses: the default comes off first
+  and goes back on after.
+- The lexer read `::schema.type` as a `:schema` parameter.
+
 ## [0.4.1] - 2026-12-13
 
 ### Changed
@@ -118,7 +140,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.2.0...v0.3.0

@@ -1,12 +1,16 @@
 // Package schemadiff compares two schemas of the same kind of database
 // and writes the migration that makes one like the other.
 //
-// It compares tables, their columns, keys, unique and check constraints,
-// foreign keys and indexes, and views (and SQLite's triggers). It does
-// not compare types, functions, sequences, triggers outside SQLite, or
-// grants, and it cannot see a rename: a renamed column is a column
-// dropped and one added, which loses its data. The migration says so
-// where it matters, so it is read before it is run.
+// It compares tables, their columns (identity and generated ones too),
+// keys, unique and check constraints, foreign keys and indexes, views,
+// PostgreSQL's enum types and SQLite's triggers. It does not compare
+// other types, functions, sequences, triggers outside SQLite, or grants.
+//
+// A schema does not record renames: a renamed column looks like one
+// dropped and another added, which loses its data. Where a dropped column
+// (or table) and an added one look alike, the changes say so, and
+// Options.Renames turns the pair into a rename. The migration notes what
+// to know before running it, so it is read before it is run.
 package schemadiff
 
 import (
@@ -26,6 +30,13 @@ type Snapshot struct {
 	Schema  string // PostgreSQL's schema, MySQL's database, SQLite's main
 	Tables  []*Table
 	Views   []*View
+	Types   []*Type // PostgreSQL's enum types
+}
+
+// Type is an enum type and its values, in order.
+type Type struct {
+	Name   string
+	Labels []string
 }
 
 // Table is a table and what belongs to it.
@@ -48,9 +59,38 @@ type Column struct {
 	Name     string
 	Type     string
 	Nullable bool
-	Default  string
+	Default  string // for a generated column, its expression
 	Comment  string
 	Def      string
+	// PostgreSQL's: a for GENERATED ALWAYS AS IDENTITY, d for BY DEFAULT.
+	Identity string
+	// PostgreSQL's GENERATED ALWAYS AS (Default) STORED.
+	Generated bool
+}
+
+// PGColumn writes a PostgreSQL column's definition, as CREATE TABLE and
+// ADD COLUMN take it.
+func PGColumn(c Column) string {
+	l := Ident(c.Name, "postgres") + " " + c.Type
+	switch {
+	case c.Generated:
+		l += " GENERATED ALWAYS AS (" + c.Default + ") STORED"
+	case c.Identity != "":
+		l += " GENERATED " + identity(c.Identity) + " AS IDENTITY"
+	case c.Default != "":
+		l += " DEFAULT " + c.Default
+	}
+	if !c.Nullable {
+		l += " NOT NULL"
+	}
+	return l
+}
+
+func identity(kind string) string {
+	if kind == "d" {
+		return "BY DEFAULT"
+	}
+	return "ALWAYS"
 }
 
 // Part is a constraint, index or trigger: its name and its definition.
@@ -75,13 +115,27 @@ type Change struct {
 	Destroys bool   // running it loses data
 	Note     string // what to know before running it
 	SQL      []string
-	phase    int
+	// Renames are the keys of the renames this change is, or may be: give
+	// them to Options.Renames to rename, take them out to drop and add.
+	Renames []string
+	phase   int
+}
+
+// Options steers Diff.
+type Options struct {
+	// Renames holds the keys of suggested renames to make: a pair of a
+	// dropped and an added column, or table, is renamed instead.
+	Renames map[string]bool
 }
 
 // Phases order a migration: what depends on something is dropped before
 // it changes and created after.
 const (
 	phaseDropViews = iota
+	// An enum made again converts columns by have's names: before renames.
+	phaseCreateTypes
+	// Renames come early: what follows names tables and columns as want does.
+	phaseRenames
 	phaseDropFKs
 	phaseDropKeys
 	phaseCreateTables
@@ -90,6 +144,7 @@ const (
 	phaseAddKeys
 	phaseAddFKs
 	phaseDropTables
+	phaseDropTypes
 	phaseCreateViews
 	phaseComments
 )
@@ -125,15 +180,19 @@ func space(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // Diff lists what must change in have to make it like want. Both must be
 // the same kind of database.
-func Diff(want, have *Snapshot) ([]Change, error) {
+func Diff(want, have *Snapshot) ([]Change, error) { return DiffWith(want, have, Options{}) }
+
+// DiffWith is Diff, steered by o.
+func DiffWith(want, have *Snapshot, o Options) ([]Change, error) {
 	if want.Dialect != have.Dialect {
 		return nil, fmt.Errorf("a %s schema cannot be compared with a %s one: a migration is written for one kind of database", want.Dialect, have.Dialect)
 	}
-	g := gen{want: want, have: have}
+	g := gen{want: want, have: have, opts: o}
 	switch want.Dialect {
 	case "sqlite":
 		g.sqlite()
 	default:
+		g.types()
 		g.tables()
 	}
 	g.views()
@@ -143,6 +202,7 @@ func Diff(want, have *Snapshot) ([]Change, error) {
 
 type gen struct {
 	want, have *Snapshot
+	opts       Options
 	out        []Change
 }
 
@@ -199,9 +259,10 @@ func tablesByName(ts []*Table) map[string]*Table {
 // tables compares the tables of PostgreSQL and MySQL schemas.
 func (g *gen) tables() {
 	want, have := tablesByName(g.want.Tables), tablesByName(g.have.Tables)
+	renamed, maybe := g.tableRenames(want, have)
 	var created []*Table
 	for _, n := range sortedKeys(want) {
-		if have[n] == nil {
+		if have[n] == nil && renamed[n] == nil {
 			created = append(created, want[n])
 		}
 	}
@@ -210,7 +271,7 @@ func (g *gen) tables() {
 		if !g.pg() {
 			create = noAutoIncrement.ReplaceAllString(create, "")
 		}
-		g.add(Change{Object: t.Name, Text: "table added", SQL: []string{strings.TrimRight(create, "; \n")}, phase: phaseCreateTables})
+		g.add(maybe.mark(Change{Object: t.Name, Text: "table added", SQL: []string{strings.TrimRight(create, "; \n")}, phase: phaseCreateTables}, t.Name, false))
 		if !g.pg() {
 			continue // MySQL's CREATE TABLE holds its keys and indexes
 		}
@@ -239,19 +300,222 @@ func (g *gen) tables() {
 		}
 	}
 	for _, n := range sortedKeys(have) {
-		if want[n] == nil {
-			g.add(Change{Object: n, Text: "table dropped", Destroys: true, Note: "its rows go with it",
-				SQL: []string{"DROP TABLE " + g.table(n)}, phase: phaseDropTables})
+		if want[n] == nil && !renamedFrom(renamed, n) {
+			g.add(maybe.mark(Change{Object: n, Text: "table dropped", Destroys: true, Note: "its rows go with it",
+				SQL: []string{"DROP TABLE " + g.table(n)}, phase: phaseDropTables}, n, true))
 			// Its foreign keys go with it; drop those of other tables
 			// that point at it first, which the loop below does when
 			// want lacks them.
 		}
 	}
 	for _, n := range sortedKeys(want) {
-		if have[n] != nil {
+		switch {
+		case have[n] != nil:
 			g.table2(want[n], have[n])
+		case renamed[n] != nil:
+			h := *renamed[n]
+			h.Name = n
+			g.table2(want[n], &h)
 		}
 	}
+}
+
+func renamedFrom(renamed map[string]*Table, n string) bool {
+	for _, t := range renamed {
+		if t.Name == n {
+			return true
+		}
+	}
+	return false
+}
+
+// tableRenames pairs tables dropped and added that look alike. The pairs
+// Options.Renames holds are renamed: the result maps their new names to
+// have's tables. The others are suggested.
+func (g *gen) tableRenames(want, have map[string]*Table) (map[string]*Table, suggestions) {
+	var dropped, added []cand
+	for _, n := range sortedKeys(have) {
+		if want[n] == nil && len(have[n].Columns) > 0 {
+			dropped = append(dropped, cand{name: n, shape: g.tableShape(have[n], g.have)})
+		}
+	}
+	for _, n := range sortedKeys(want) {
+		if have[n] == nil && len(want[n].Columns) > 0 {
+			added = append(added, cand{name: n, shape: g.tableShape(want[n], g.want)})
+		}
+	}
+	renamed := map[string]*Table{}
+	maybe := suggestions{}
+	for _, p := range pairUp(dropped, added) {
+		key := renameKey("", p.from, p.to)
+		if !g.opts.Renames[key] {
+			maybe.add(key, p, "table")
+			continue
+		}
+		renamed[p.to] = have[p.from]
+		sql := "ALTER TABLE " + g.table(p.from) + " RENAME TO " + g.ident(p.to)
+		switch g.want.Dialect {
+		case "mysql":
+			sql = "RENAME TABLE " + g.ident(p.from) + " TO " + g.ident(p.to)
+		case "sqlite":
+			sql = "ALTER TABLE " + g.ident(p.from) + " RENAME TO " + g.ident(p.to)
+		}
+		g.add(Change{Object: p.to, Text: "table " + p.from + " renamed to " + p.to, SQL: []string{sql}, Renames: []string{key},
+			Note: "its rows stay; r drops it and adds " + p.to + " instead", phase: phaseRenames})
+	}
+	return renamed, maybe
+}
+
+// tableShape is a table's columns, for spotting a renamed table.
+func (g *gen) tableShape(t *Table, s *Snapshot) string {
+	var b strings.Builder
+	for _, c := range t.Columns {
+		b.WriteString(c.Name + "\x00" + g.colShape(c, s) + "\x00")
+	}
+	return b.String()
+}
+
+// colShape is a column's type, for spotting a renamed column.
+func (g *gen) colShape(c Column, s *Snapshot) string {
+	switch g.want.Dialect {
+	case "mysql":
+		return strings.ToLower(myType(c.Def))
+	case "sqlite":
+		typ, _, _ := strings.Cut(c.Def, "|")
+		return strings.ToLower(typ)
+	}
+	return space(Reschema(c.Type, s.Schema, "\x00", "postgres"))
+}
+
+// myType is the type in a MySQL column's definition: what follows its
+// name, up to the first space outside parentheses and quotes.
+func myType(def string) string {
+	_, rest, _ := strings.Cut(def, " ")
+	if strings.HasPrefix(def, "`") {
+		rest = def[backtickEnd(def):]
+	}
+	rest = strings.TrimSpace(rest)
+	depth, quote := 0, byte(0)
+	for i := 0; i < len(rest); i++ {
+		switch ch := rest[i]; {
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '\'' || ch == '"':
+			quote = ch
+		case ch == '(':
+			depth++
+		case ch == ')':
+			depth--
+		case ch == ' ' && depth == 0:
+			return rest[:i]
+		}
+	}
+	return rest
+}
+
+// backtickEnd is where the `name` def starts with ends.
+func backtickEnd(def string) int {
+	for i := 1; i < len(def); i++ {
+		if def[i] == '`' {
+			if i+1 < len(def) && def[i+1] == '`' {
+				i++
+				continue
+			}
+			return i + 1
+		}
+	}
+	return len(def)
+}
+
+// renameKey names a rename for Options.Renames; table is empty for a
+// table's own.
+func renameKey(table, from, to string) string { return table + "\x00" + from + "\x00" + to }
+
+// cand is a dropped or added column or table, for pairing renames.
+type cand struct{ name, shape, prev string }
+
+type pair struct{ from, to string }
+
+// pairUp pairs dropped with added: those of the same shape, and among
+// several of one shape, the pair with the same column before them, or
+// whose names hold one another. A pair is made only when each is the
+// other's one best match.
+func pairUp(dropped, added []cand) []pair {
+	score := func(d, a cand) int {
+		if d.shape != a.shape {
+			return -1
+		}
+		s := 0
+		if d.prev != "" && d.prev == a.prev {
+			s += 2
+		}
+		dn, an := strings.ToLower(d.name), strings.ToLower(a.name)
+		if len(dn) >= 3 && len(an) >= 3 && (strings.Contains(dn, an) || strings.Contains(an, dn)) {
+			s++
+		}
+		return s
+	}
+	best := func(x cand, ys []cand, f func(x, y cand) int) int {
+		at, top, ties := -1, -1, 0
+		for i, y := range ys {
+			switch s := f(x, y); {
+			case s > top:
+				at, top, ties = i, s, 1
+			case s == top && s >= 0:
+				ties++
+			}
+		}
+		if top < 0 || ties > 1 {
+			return -1
+		}
+		return at
+	}
+	var out []pair
+	for _, d := range dropped {
+		i := best(d, added, score)
+		if i < 0 {
+			continue
+		}
+		if j := best(added[i], dropped, func(a, d cand) int { return score(d, a) }); j >= 0 && dropped[j].name == d.name {
+			out = append(out, pair{from: d.name, to: added[i].name})
+		}
+	}
+	return out
+}
+
+// suggestions are renames that could be, by the names on either side.
+type suggestions map[string]suggestion
+
+type suggestion struct {
+	key, other, what string
+}
+
+func (s suggestions) add(key string, p pair, what string) {
+	s["-"+p.from] = suggestion{key: key, other: p.to, what: what}
+	s["+"+p.to] = suggestion{key: key, other: p.from, what: what}
+}
+
+// mark notes on a drop or an add that it may be half a rename.
+func (s suggestions) mark(c Change, name string, dropped bool) Change {
+	sg, ok := s["+"+name]
+	if dropped {
+		sg, ok = s["-"+name]
+	}
+	if !ok {
+		return c
+	}
+	c.Renames = []string{sg.key}
+	why := "maybe renamed to " + sg.other + ": r renames it instead, which keeps its data"
+	if !dropped {
+		why = "maybe " + sg.other + " renamed: r renames that " + sg.what + " instead, which keeps its data"
+	}
+	if c.Note != "" {
+		why = c.Note + "; " + why
+	}
+	c.Note = why
+	return c
 }
 
 var noAutoIncrement = regexp.MustCompile(` AUTO_INCREMENT=\d+`)
@@ -298,20 +562,60 @@ func refTable(def string) string {
 func (g *gen) table2(want, have *Table) {
 	name, t := want.Name, g.table(want.Name)
 	alter := "ALTER TABLE " + t + " "
-	// Columns.
+	// Columns, after the renames among them.
+	var dropped, added []cand
+	prev := ""
+	for _, c := range want.Columns {
+		if have.column(c.Name) == nil {
+			added = append(added, cand{name: c.Name, shape: g.colShape(c, g.want), prev: prev})
+		}
+		prev = c.Name
+	}
+	prev = ""
+	for _, c := range have.Columns {
+		if want.column(c.Name) == nil {
+			dropped = append(dropped, cand{name: c.Name, shape: g.colShape(c, g.have), prev: prev})
+		}
+		prev = c.Name
+	}
+	renamed := map[string]string{} // new name to old
+	maybe := suggestions{}
+	for _, p := range pairUp(dropped, added) {
+		key := renameKey(name, p.from, p.to)
+		if !g.opts.Renames[key] {
+			maybe.add(key, p, "column")
+			continue
+		}
+		renamed[p.to] = p.from
+		g.add(Change{Object: name, Text: "column " + p.from + " renamed to " + p.to, Renames: []string{key},
+			Note: "its values stay; r drops it and adds " + p.to + " instead",
+			SQL:  []string{alter + "RENAME COLUMN " + g.ident(p.from) + " TO " + g.ident(p.to)}, phase: phaseRenames})
+	}
 	for _, c := range want.Columns {
 		h := have.column(c.Name)
+		if from, ok := renamed[c.Name]; ok {
+			hc := *have.column(from)
+			hc.Name = c.Name
+			if hc.Def != "" && !g.pg() {
+				hc.Def = Ident(c.Name, "mysql") + hc.Def[backtickEnd(hc.Def):]
+			}
+			h = &hc
+		}
 		if h == nil {
-			g.addColumn(name, alter, c)
+			g.add(maybe.mark(g.addColumn(name, alter, c), c.Name, false))
 			continue
 		}
 		g.changeColumn(name, alter, c, *h)
 	}
+	gone := map[string]bool{}
+	for _, from := range renamed {
+		gone[from] = true
+	}
 	for _, h := range have.Columns {
-		if want.column(h.Name) == nil {
-			g.add(Change{Object: name, Text: "column " + h.Name + " dropped", Destroys: true,
-				Note: "its values are lost; if it was renamed, write ALTER TABLE … RENAME COLUMN instead",
-				SQL:  []string{alter + "DROP COLUMN " + g.ident(h.Name)}, phase: phaseColumns})
+		if want.column(h.Name) == nil && !gone[h.Name] {
+			g.add(maybe.mark(Change{Object: name, Text: "column " + h.Name + " dropped", Destroys: true,
+				Note: "its values are lost",
+				SQL:  []string{alter + "DROP COLUMN " + g.ident(h.Name)}, phase: phaseColumns}, h.Name, true))
 		}
 	}
 	// Constraints and indexes: dropped and added again when they differ.
@@ -331,27 +635,20 @@ func (g *gen) table2(want, have *Table) {
 	}
 }
 
-func (g *gen) addColumn(table, alter string, c Column) {
+func (g *gen) addColumn(table, alter string, c Column) Change {
 	ch := Change{Object: table, Text: "column " + c.Name + " added", phase: phaseColumns}
 	if g.pg() {
-		def := g.ident(c.Name) + " " + c.Type
-		if c.Default != "" {
-			def += " DEFAULT " + c.Default
+		if !c.Nullable && c.Default == "" && c.Identity == "" {
+			ch.Note = "NOT NULL with no default fails when the table has rows: fill it in steps, or give it a default"
 		}
-		if !c.Nullable {
-			def += " NOT NULL"
-			if c.Default == "" {
-				ch.Note = "NOT NULL with no default fails when the table has rows: fill it in steps, or give it a default"
-			}
-		}
-		ch.SQL = []string{alter + "ADD COLUMN " + def}
+		ch.SQL = []string{alter + "ADD COLUMN " + g.moved(PGColumn(c))}
 		if c.Comment != "" {
 			ch.SQL = append(ch.SQL, "COMMENT ON COLUMN "+g.table(table)+"."+g.ident(c.Name)+" IS "+quoteText(c.Comment))
 		}
 	} else {
 		ch.SQL = []string{alter + "ADD COLUMN " + c.Def}
 	}
-	g.add(ch)
+	return ch
 }
 
 func (g *gen) changeColumn(table, alter string, want, have Column) {
@@ -364,20 +661,42 @@ func (g *gen) changeColumn(table, alter string, want, have Column) {
 		return
 	}
 	col := "ALTER COLUMN " + g.ident(want.Name) + " "
-	var stmts, what []string
-	note := ""
-	if want.Type != have.Type {
-		stmts = append(stmts, alter+col+"TYPE "+want.Type+" USING "+g.ident(want.Name)+"::"+want.Type)
-		what = append(what, "type "+have.Type+" → "+want.Type)
-		note = "a new type rewrites the table under an exclusive lock, and fails if a value does not convert"
-	}
-	if want.Default != have.Default {
-		if want.Default == "" {
-			stmts = append(stmts, alter+col+"DROP DEFAULT")
-		} else {
-			stmts = append(stmts, alter+col+"SET DEFAULT "+want.Default)
+	if want.Generated || have.Generated {
+		if want.Generated != have.Generated || !g.same(want.Default, have.Default) || !g.same(want.Type, have.Type) {
+			ch := Change{Object: table, Text: text + ": generated", phase: phaseColumns,
+				Note: "a generated column cannot change in place: it is dropped and added again, its values computed anew",
+				SQL:  []string{alter + "DROP COLUMN " + g.ident(want.Name), alter + "ADD COLUMN " + g.moved(PGColumn(want))}}
+			if !have.Generated {
+				ch.Destroys, ch.Note = true, "a column cannot become generated in place: it is dropped and added again, so its stored values are lost"
+			}
+			g.add(ch)
+			return
 		}
-		what = append(what, "default")
+	}
+	var stmts, what, notes []string
+	typed := !g.same(want.Type, have.Type)
+	defaulted := !want.Generated && !g.same(want.Default, have.Default)
+	if typed {
+		// A default of the old type may not convert to the new one: it
+		// comes off first, and want's goes back on after.
+		if have.Default != "" {
+			stmts = append(stmts, alter+col+"DROP DEFAULT")
+		}
+		typ := g.moved(want.Type)
+		stmts = append(stmts, alter+col+"TYPE "+typ+" USING "+g.ident(want.Name)+"::"+typ)
+		what = append(what, "type "+g.shortType(have.Type, g.have)+" → "+g.shortType(want.Type, g.want))
+		notes = append(notes, "a new type rewrites the table under an exclusive lock, and fails if a value does not convert")
+	}
+	if defaulted || (typed && have.Default != "" && !want.Generated) {
+		switch {
+		case want.Default != "":
+			stmts = append(stmts, alter+col+"SET DEFAULT "+g.moved(want.Default))
+		case !typed || have.Default == "":
+			stmts = append(stmts, alter+col+"DROP DEFAULT")
+		}
+		if defaulted {
+			what = append(what, "default")
+		}
 	}
 	if want.Nullable != have.Nullable {
 		if want.Nullable {
@@ -386,9 +705,22 @@ func (g *gen) changeColumn(table, alter string, want, have Column) {
 		} else {
 			stmts = append(stmts, alter+col+"SET NOT NULL")
 			what = append(what, "now NOT NULL")
-			if note == "" {
-				note = "SET NOT NULL fails while a row holds NULL there, and reads the whole table to check"
-			}
+			notes = append(notes, "SET NOT NULL fails while a row holds NULL there, and reads the whole table to check")
+		}
+	}
+	if want.Identity != have.Identity {
+		switch {
+		case have.Identity == "":
+			stmts = append(stmts, alter+col+"ADD GENERATED "+identity(want.Identity)+" AS IDENTITY",
+				"SELECT setval(pg_get_serial_sequence("+quoteText(g.table(table))+", "+quoteText(want.Name)+"), coalesce(max("+g.ident(want.Name)+"), 0) + 1, false) FROM "+g.table(table))
+			what = append(what, "now an identity")
+			notes = append(notes, "the identity's sequence is set past the largest value already there, so new rows do not collide")
+		case want.Identity == "":
+			stmts = append(stmts, alter+col+"DROP IDENTITY")
+			what = append(what, "no longer an identity")
+		default:
+			stmts = append(stmts, alter+col+"SET GENERATED "+identity(want.Identity))
+			what = append(what, "identity now generated "+strings.ToLower(identity(want.Identity)))
 		}
 	}
 	if want.Comment != have.Comment {
@@ -400,13 +732,44 @@ func (g *gen) changeColumn(table, alter string, want, have Column) {
 		what = append(what, "comment")
 	}
 	if len(stmts) > 0 {
-		g.add(Change{Object: table, Text: text + ": " + strings.Join(what, ", "), Note: note, SQL: stmts, phase: phaseColumns})
+		g.add(Change{Object: table, Text: text + ": " + strings.Join(what, ", "), Note: strings.Join(notes, "; "), SQL: stmts, phase: phaseColumns})
 	}
+}
+
+// shortType is a type as people read it: without its schema when that is
+// the snapshot's own.
+func (g *gen) shortType(typ string, s *Snapshot) string {
+	return strings.ReplaceAll(Reschema(typ, s.Schema, "\x00", "postgres"), "\x00.", "")
 }
 
 // partsDiff compares constraints (cons) or indexes.
 func (g *gen) partsDiff(table, alter string, want, have []Part, cons bool) {
 	w, h := parts(want), parts(have)
+	if g.pg() {
+		// One that differs only by its name, as a renamed table's primary
+		// key does, is renamed: dropping it would rebuild its index, and
+		// fail while a foreign key needs it.
+		for _, hn := range sortedKeys(h) {
+			hp := h[hn]
+			if _, ok := w[hn]; ok {
+				continue
+			}
+			for _, wn := range sortedKeys(w) {
+				wp := w[wn]
+				if _, ok := h[wn]; ok || wp.Kind != hp.Kind || !g.same(wp.Def, renamedPart(hp.Def, hn, wn)) {
+					continue
+				}
+				stmt := alter + "RENAME CONSTRAINT " + g.ident(hn) + " TO " + g.ident(wn)
+				if !cons {
+					stmt = "ALTER INDEX " + g.ident(g.have.Schema) + "." + g.ident(hn) + " RENAME TO " + g.ident(wn)
+				}
+				g.add(Change{Object: table, Text: g.partName(hp) + " renamed to " + wn, SQL: []string{stmt}, phase: phaseRenames})
+				delete(h, hn)
+				delete(w, wn)
+				break
+			}
+		}
+	}
 	for _, n := range sortedKeys(h) {
 		hp := h[n]
 		wp, ok := w[n]
@@ -440,6 +803,17 @@ func (g *gen) partsDiff(table, alter string, want, have []Part, cons bool) {
 		}
 		g.add(ch)
 	}
+}
+
+// renamedPart is an index's definition under another name: CREATE INDEX
+// writes the name, a constraint's definition does not.
+func renamedPart(def, from, to string) string {
+	for _, f := range []string{Ident(from, "postgres"), from} {
+		if at := strings.Index(def, "INDEX "+f+" ON "); at >= 0 {
+			return def[:at] + "INDEX " + Ident(to, "postgres") + " ON " + def[at+len("INDEX "+f+" ON "):]
+		}
+	}
+	return def
 }
 
 func (g *gen) partName(p Part) string {
@@ -561,15 +935,21 @@ func (g *gen) views() {
 // rename the new one, create its indexes and triggers again).
 func (g *gen) sqlite() {
 	want, have := tablesByName(g.want.Tables), tablesByName(g.have.Tables)
+	renamed, maybe := g.tableRenames(want, have)
 	for _, n := range sortedKeys(want) {
 		w := want[n]
 		h := have[n]
+		if r := renamed[n]; r != nil {
+			c := *r
+			c.Name = n
+			h = &c
+		}
 		if h == nil {
 			sql := []string{strings.TrimRight(w.Create, "; \n")}
 			for _, p := range append(append([]Part{}, w.Indexes...), w.Triggers...) {
 				sql = append(sql, strings.TrimRight(p.Def, "; \n"))
 			}
-			g.add(Change{Object: n, Text: "table added", SQL: sql, phase: phaseCreateTables})
+			g.add(maybe.mark(Change{Object: n, Text: "table added", SQL: sql, phase: phaseCreateTables}, n, false))
 			continue
 		}
 		if createBody(w.Create) != createBody(h.Create) {
@@ -580,9 +960,9 @@ func (g *gen) sqlite() {
 		g.sqliteParts(n, w.Triggers, h.Triggers, "trigger", "TRIGGER")
 	}
 	for _, n := range sortedKeys(have) {
-		if want[n] == nil {
-			g.add(Change{Object: n, Text: "table dropped", Destroys: true, Note: "its rows go with it",
-				SQL: []string{"DROP TABLE " + g.ident(n)}, phase: phaseDropTables})
+		if want[n] == nil && !renamedFrom(renamed, n) {
+			g.add(maybe.mark(Change{Object: n, Text: "table dropped", Destroys: true, Note: "its rows go with it",
+				SQL: []string{"DROP TABLE " + g.ident(n)}, phase: phaseDropTables}, n, true))
 		}
 	}
 }
@@ -606,23 +986,57 @@ func (g *gen) sqliteParts(table string, want, have []Part, what, kw string) {
 }
 
 func (g *gen) rebuild(w, h *Table) {
-	var what []string
-	var common []string
+	var dropped, added []cand
+	prev := ""
+	for _, c := range w.Columns {
+		if h.column(c.Name) == nil {
+			added = append(added, cand{name: c.Name, shape: g.colShape(c, g.want), prev: prev})
+		}
+		prev = c.Name
+	}
+	prev = ""
+	for _, c := range h.Columns {
+		if w.column(c.Name) == nil {
+			dropped = append(dropped, cand{name: c.Name, shape: g.colShape(c, g.have), prev: prev})
+		}
+		prev = c.Name
+	}
+	renamed := map[string]string{} // new name to old
+	var keys, maybe []string
+	for _, p := range pairUp(dropped, added) {
+		key := renameKey(w.Name, p.from, p.to)
+		keys = append(keys, key)
+		if g.opts.Renames[key] {
+			renamed[p.to] = p.from
+		} else {
+			maybe = append(maybe, p.from+" to "+p.to)
+		}
+	}
+	gone := map[string]bool{}
+	for _, from := range renamed {
+		gone[from] = true
+	}
+	var what, common, from []string
 	destroys := false
 	for _, c := range w.Columns {
 		hc := h.column(c.Name)
+		if old, ok := renamed[c.Name]; ok {
+			what = append(what, old+" renamed to "+c.Name)
+			common, from = append(common, g.ident(c.Name)), append(from, g.ident(old))
+			continue
+		}
 		switch {
 		case hc == nil:
 			what = append(what, c.Name+" added")
 		case space(hc.Def) != space(c.Def):
 			what = append(what, c.Name+" changed")
-			common = append(common, g.ident(c.Name))
+			common, from = append(common, g.ident(c.Name)), append(from, g.ident(c.Name))
 		default:
-			common = append(common, g.ident(c.Name))
+			common, from = append(common, g.ident(c.Name)), append(from, g.ident(c.Name))
 		}
 	}
 	for _, c := range h.Columns {
-		if w.column(c.Name) == nil {
+		if w.column(c.Name) == nil && !gone[c.Name] {
 			what = append(what, c.Name+" dropped")
 			destroys = true
 		}
@@ -637,10 +1051,9 @@ func (g *gen) rebuild(w, h *Table) {
 			Note: "its CREATE TABLE could not be read to rebuild it: write the rebuild by hand", phase: phaseRebuild})
 		return
 	}
-	cols := strings.Join(common, ", ")
 	sql := []string{
 		create,
-		"INSERT INTO " + g.ident(tmp) + " (" + cols + ") SELECT " + cols + " FROM " + g.ident(w.Name),
+		"INSERT INTO " + g.ident(tmp) + " (" + strings.Join(common, ", ") + ") SELECT " + strings.Join(from, ", ") + " FROM " + g.ident(w.Name),
 		"DROP TABLE " + g.ident(w.Name),
 		"ALTER TABLE " + g.ident(tmp) + " RENAME TO " + g.ident(w.Name),
 	}
@@ -651,7 +1064,13 @@ func (g *gen) rebuild(w, h *Table) {
 	if destroys {
 		note += "; the values of dropped columns are lost"
 	}
-	g.add(Change{Object: w.Name, Text: "table changed (" + strings.Join(what, ", ") + ")", Destroys: destroys, Note: note, SQL: sql, phase: phaseRebuild})
+	switch {
+	case len(maybe) > 0:
+		note += "; maybe renamed: " + strings.Join(maybe, ", ") + ": r renames instead, which keeps their data"
+	case len(renamed) > 0:
+		note += "; r drops and adds the renamed columns instead"
+	}
+	g.add(Change{Object: w.Name, Text: "table changed (" + strings.Join(what, ", ") + ")", Destroys: destroys, Note: note, SQL: sql, Renames: keys, phase: phaseRebuild})
 }
 
 // splitCreate splits CREATE [TEMP] TABLE [IF NOT EXISTS] [schema.]name
@@ -767,7 +1186,15 @@ func Migration(want, have *Snapshot, changes []Change, now time.Time) string {
 	if destroys > 0 {
 		fmt.Fprintf(&b, "-- %d change(s) below destroy data: marked DESTROYS DATA.\n", destroys)
 	}
-	b.WriteString("-- A rename shows as a drop and an add: rewrite those as RENAME to keep the data.\n")
+	maybe := 0
+	for _, c := range changes {
+		if len(c.Renames) > 0 && strings.Contains(c.Note, "maybe ") {
+			maybe++
+		}
+	}
+	if maybe > 0 {
+		b.WriteString("-- A schema does not record renames: the changes marked \"maybe renamed\" below may be one, which\n-- keeps the data. In quarry's Compare view, r makes them renames.\n")
+	}
 	if len(changes) == 0 {
 		b.WriteString("\n-- The schemas match: nothing to do.\n")
 		return b.String()
@@ -806,3 +1233,142 @@ func Migration(want, have *Snapshot, changes []Change, now time.Time) string {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// types compares PostgreSQL's enum types. A type is created before the
+// tables that use it and dropped after them.
+func (g *gen) types() {
+	want, have := map[string]*Type{}, map[string]*Type{}
+	for _, t := range g.want.Types {
+		want[t.Name] = t
+	}
+	for _, t := range g.have.Types {
+		have[t.Name] = t
+	}
+	for _, n := range sortedKeys(want) {
+		w, h := want[n], have[n]
+		switch {
+		case h == nil:
+			g.add(Change{Object: n, Text: "enum type added", SQL: []string{"CREATE TYPE " + g.table(n) + " AS ENUM (" + labels(w.Labels) + ")"}, phase: phaseCreateTypes})
+		case !slicesEqual(w.Labels, h.Labels):
+			g.enumChanged(w, h)
+		}
+	}
+	for _, n := range sortedKeys(have) {
+		if want[n] == nil {
+			g.add(Change{Object: n, Text: "enum type dropped", Note: "fails while a column still uses it",
+				SQL: []string{"DROP TYPE " + g.table(n)}, phase: phaseDropTypes})
+		}
+	}
+}
+
+func labels(ls []string) string {
+	q := make([]string, len(ls))
+	for i, l := range ls {
+		q[i] = quoteText(l)
+	}
+	return strings.Join(q, ", ")
+}
+
+func slicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// enumChanged changes an enum type's values. Values only added, the old
+// ones still in order, are added in place; PostgreSQL cannot drop or
+// reorder values, so otherwise the type is made again and every column
+// of it converted.
+func (g *gen) enumChanged(w, h *Type) {
+	typ := g.table(w.Name)
+	had := map[string]bool{}
+	for _, l := range h.Labels {
+		had[l] = true
+	}
+	kept := []string{}
+	for _, l := range w.Labels {
+		if had[l] {
+			kept = append(kept, l)
+		}
+	}
+	if slicesEqual(kept, h.Labels) {
+		var stmts, added []string
+		for i, l := range w.Labels {
+			if had[l] {
+				continue
+			}
+			s := "ALTER TYPE " + typ + " ADD VALUE " + quoteText(l)
+			switch {
+			case i > 0:
+				s += " AFTER " + quoteText(w.Labels[i-1])
+			case len(h.Labels) > 0:
+				s += " BEFORE " + quoteText(h.Labels[0])
+			}
+			stmts = append(stmts, s)
+			added = append(added, l)
+		}
+		g.add(Change{Object: w.Name, Text: "enum type: " + strings.Join(added, ", ") + " added", SQL: stmts,
+			Note: "a value added in a transaction cannot be used until it commits: a statement below that writes it fails", phase: phaseCreateTypes})
+		return
+	}
+	old := w.Name + "__quarry_old"
+	stmts := []string{
+		"ALTER TYPE " + typ + " RENAME TO " + g.ident(old),
+		"CREATE TYPE " + typ + " AS ENUM (" + labels(w.Labels) + ")",
+	}
+	for _, t := range g.have.Tables {
+		for _, c := range t.Columns {
+			schema, name, array := typeRef(c.Type)
+			if schema != g.have.Schema || name != w.Name {
+				continue
+			}
+			alter := "ALTER TABLE " + g.table(t.Name) + " ALTER COLUMN " + g.ident(c.Name) + " "
+			if c.Default != "" {
+				stmts = append(stmts, alter+"DROP DEFAULT")
+			}
+			cast := "::text::" + typ
+			to := typ
+			if array {
+				cast, to = "::text[]::"+typ+"[]", typ+"[]"
+			}
+			stmts = append(stmts, alter+"TYPE "+to+" USING "+g.ident(c.Name)+cast)
+			if c.Default != "" {
+				stmts = append(stmts, alter+"SET DEFAULT "+c.Default)
+			}
+		}
+	}
+	stmts = append(stmts, "DROP TYPE "+g.ident(g.have.Schema)+"."+g.ident(old))
+	g.add(Change{Object: w.Name, Text: "enum type: values removed or reordered", SQL: stmts,
+		Note:  "PostgreSQL cannot drop or reorder an enum's values: the type is made again and each column of it converted, which rewrites those tables and fails while a row holds a value that is gone",
+		phase: phaseCreateTypes})
+}
+
+// typeRef reads a type as format_type writes it: [schema.]name[[]].
+func typeRef(typ string) (schema, name string, array bool) {
+	typ, array = strings.CutSuffix(strings.TrimSpace(typ), "[]")
+	var words []string
+	for _, t := range sqltext.Lex(typ, sqltext.Postgres) {
+		switch t.Kind {
+		case sqltext.Word, sqltext.Quoted:
+			words = append(words, sqltext.Ident(t))
+		case sqltext.Space:
+		default:
+			if t.Text != "." {
+				return "", "", false
+			}
+		}
+	}
+	switch len(words) {
+	case 1:
+		return "", words[0], array
+	case 2:
+		return words[0], words[1], array
+	}
+	return "", "", false
+}

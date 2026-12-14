@@ -114,3 +114,97 @@ func TestLiveMySQLRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestLivePostgresTypesAndRenames covers what a first diff of a real
+// schema found wanting: enum types, identity and generated columns, a
+// text column that became an enum, and renames.
+func TestLivePostgresTypesAndRenames(t *testing.T) {
+	url := os.Getenv("QUARRY_PG")
+	if url == "" {
+		t.Skip("QUARRY_PG not set")
+	}
+	d := openURL(t, url)
+	run(t, d, `drop schema if exists ren_want cascade`, `drop schema if exists ren_have cascade`,
+		`create schema ren_want`, `create schema ren_have`,
+		// want
+		`create type ren_want.mood as enum ('sad', 'ok', 'happy', 'ecstatic')`,
+		`create type ren_want.state as enum ('new', 'paid', 'done')`,
+		`create type ren_want.priority as enum ('low', 'high')`,
+		`create table ren_want.customers (id bigint generated always as identity primary key, email text not null,
+			full_name text not null, feeling ren_want.mood, moods ren_want.mood[])`,
+		`create table ren_want.orders (id bigint primary key, customer_id bigint references ren_want.customers (id),
+			total integer not null, doubled integer generated always as (total * 2) stored,
+			state ren_want.state not null default 'new', prio ren_want.priority default 'low', step ren_want.state default 'paid')`,
+		`create table ren_want.customer_notes (id bigint primary key, body text)`,
+		`create view ren_want.open_orders as select id, state from ren_want.orders where state <> 'done'`,
+		// have
+		`create type ren_have.mood as enum ('sad', 'happy')`,
+		`create type ren_have.state as enum ('done', 'new', 'old')`,
+		`create type ren_have.legacy as enum ('x')`,
+		`create table ren_have.customers (id bigint primary key, email text not null, name text not null,
+			feeling ren_have.mood, moods ren_have.mood[])`,
+		`create table ren_have.orders (id bigint primary key, customer_id bigint, total integer not null,
+			doubled integer, state text not null default 'new', step ren_have.state default 'new', old ren_have.legacy)`,
+		`create table ren_have.client_notes (id bigint primary key, body text)`,
+		`create view ren_have.open_orders as select id, state from ren_have.orders where state <> 'done'`,
+		`insert into ren_have.customers values (1, 'ada@example.com', 'Ada', 'happy', '{sad,happy}'), (2, 'grace@example.com', 'Grace', null, null)`,
+		`insert into ren_have.orders values (10, 1, 500, 0, 'new', 'done', 'x'), (11, 2, 20, 0, 'done', 'new', null)`,
+		`insert into ren_have.client_notes values (1, 'call back')`)
+	defer run(t, d, `drop schema ren_want cascade`, `drop schema ren_have cascade`)
+	changes := roundTripWith(t, d, d, "ren_want", "ren_have", true, func(d *db.DB) {
+		var name, note, state, step string
+		var doubled, id int
+		d.Pool().QueryRow(`select full_name from ren_have.customers where id = 1`).Scan(&name)
+		d.Pool().QueryRow(`select body from ren_have.customer_notes where id = 1`).Scan(&note)
+		d.Pool().QueryRow(`select state::text, step::text, doubled from ren_have.orders where id = 10`).Scan(&state, &step, &doubled)
+		if err := d.Pool().QueryRow(`insert into ren_have.customers (email, full_name) values ('x@example.com', 'X') returning id`).Scan(&id); err != nil {
+			t.Errorf("inserting without an id: %v", err)
+		}
+		if name != "Ada" || note != "call back" || state != "new" || step != "done" || doubled != 1000 || id != 3 {
+			t.Errorf("data after the migration: name %q, note %q, state %q, step %q, doubled %d, new id %d", name, note, state, step, doubled, id)
+		}
+	})
+	got := texts(changes)
+	for _, want := range []string{"mood: enum type: ok, ecstatic added", "state: enum type: values removed or reordered",
+		"priority: enum type added", "legacy: enum type dropped", "customers: column name renamed to full_name",
+		"customer_notes: table client_notes renamed to customer_notes", "customers: column id changed: now an identity",
+		"orders: column doubled changed: generated", "orders: column state changed: type text → state"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestLiveMySQLRenames(t *testing.T) {
+	url := os.Getenv("QUARRY_MYSQL")
+	if url == "" {
+		t.Skip("QUARRY_MYSQL not set")
+	}
+	root := openURL(t, url)
+	run(t, root, "drop database if exists renwant", "drop database if exists renhave", "create database renwant", "create database renhave")
+	defer run(t, root, "drop database renwant", "drop database renhave")
+	at := strings.LastIndex(url, "/")
+	want, have := openURL(t, url[:at]+"/renwant"), openURL(t, url[:at]+"/renhave")
+	run(t, want,
+		"create table customers (id bigint primary key, email varchar(120) not null, full_name varchar(80) not null)",
+		"create table customer_notes (id bigint primary key, body text)")
+	run(t, have,
+		"create table customers (id bigint primary key, email varchar(120) not null, name varchar(80))",
+		"create table client_notes (id bigint primary key, body text)",
+		"insert into customers values (1, 'ada@example.com', 'Ada')",
+		"insert into client_notes values (1, 'call back')")
+	changes := roundTripWith(t, want, have, "renwant", "renhave", true, func(d *db.DB) {
+		var name, note string
+		d.Pool().QueryRow(`select full_name from customers where id = 1`).Scan(&name)
+		d.Pool().QueryRow(`select body from customer_notes where id = 1`).Scan(&note)
+		if name != "Ada" || note != "call back" {
+			t.Errorf("data after the migration: %q, %q", name, note)
+		}
+	})
+	got := texts(changes)
+	for _, want := range []string{"customer_notes: table client_notes renamed to customer_notes", "customers: column name renamed to full_name"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+}

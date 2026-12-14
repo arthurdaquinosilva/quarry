@@ -178,3 +178,14 @@ func FuzzSplit(f *testing.F) {
 		}
 	})
 }
+func TestCastIsNotAParameter(t *testing.T) {
+	var got []string
+	for _, tk := range Lex(`select 'new'::shop.status, :name`, Postgres) {
+		if tk.Kind != Space {
+			got = append(got, tk.Text)
+		}
+	}
+	if strings.Join(got, " ") != `select 'new' :: shop . status , :name` {
+		t.Errorf("tokens: %q", got)
+	}
+}

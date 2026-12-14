@@ -26,7 +26,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   TLS through the usual parameters: `?sslmode=verify-full`, `?tls=true`. `--read-only` refuses writes, and asks the
   server to refuse them too.
 - **Query**: an editor with SQL highlighting that marks the statement under the cursor; `ctrl+r` runs it, `ctrl+c`
-  cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. `alt+r` runs the whole script, stopping
+  cancels it (`pg_cancel_backend`, `KILL QUERY`) and the session survives. `ctrl+g` runs the whole script, stopping
   at the first error. Each tab is its own session, so `BEGIN`, `SET` and temporary tables carry over between
   statements.
 - **Completion** (`ctrl+space`) from the catalog: tables after FROM, a table's columns after its alias, and after
@@ -34,7 +34,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 - **Results stream**: quarry reads rows as you scroll and spills big results to a temporary file, so a SELECT of
   millions of rows needs no LIMIT. Sort (`s`) and filter (`/`, a WHERE condition) run on the server; `f` freezes
   columns; `enter` shows a value in full.
-- **Plan** (`alt+e`): EXPLAIN ANALYZE as a tree, with the time in each step, rows against the planner's estimate,
+- **Plan** (`ctrl+x`): EXPLAIN ANALYZE as a tree, with the time in each step, rows against the planner's estimate,
   and a card per step that explains it: the scan an index would help, and the one it would not; an estimate a
   hundred times off, and the CREATE STATISTICS that fixes it; a sort that spilled to disk. Writes are planned, never
   run.
@@ -55,7 +55,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
 - **Export** a result or a table (`x`) to CSV, TSV, JSON, JSON lines, SQL, Markdown or Parquet, streaming the values
   themselves; **import** (`i` in the schema browser) CSV, TSV, JSON or Parquet into a table, all rows or none.
-- **History** (`alt+h`): every statement run, passwords masked, and the queries you saved by name (`alt+s`), as
+- **History** (`ctrl+l`): every statement run, passwords masked, and the queries you saved by name (`ctrl+s`), as
   `.sql` files you can keep in git.
 - **Relations** (`r` in the schema browser): the table, the tables it references on the left and those referencing
   it on the right, a line from each foreign key's column to the key it meets. `enter` walks to a neighbour; `x`
@@ -64,9 +64,11 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   ![a table's relations](docs/relations.svg)
 
 - **Compare** (`=` in the schema browser) the schema with another saved connection's: every table, column, key,
-  constraint, index and view that differs, what changing it does (locks, rewrites, data lost), and the migration
-  that makes one like the other, ordered so it runs. `s` swaps sides, `w` writes it to a file, `e` opens it in the
-  editor. quarry never runs it on its own.
+  constraint, index, view and enum type that differs, what changing it does (locks, rewrites, data lost), and the
+  migration that makes one like the other, ordered so it runs. A schema does not record renames: where a dropped
+  column or table and an added one look alike, quarry says so, and `r` makes the pair a rename, which keeps the
+  data. `s` swaps sides, `w` writes the migration to a file, `e` opens it in the editor. quarry never runs it on
+  its own.
 
   ![two schemas compared](docs/compare.svg)
 

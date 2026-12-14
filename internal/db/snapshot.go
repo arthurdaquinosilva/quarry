@@ -41,9 +41,43 @@ func (d *DB) pgSnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 		}
 	}
 	s := &schemadiff.Snapshot{Dialect: "postgres", Schema: schema}
-	tables := map[string]*schemadiff.Table{}
+	// With only pg_catalog on the search path, the catalog's functions
+	// name every type, table and function of the schema with the schema
+	// in front, whichever schema the connection works in: both sides of a
+	// comparison read alike, and what is created lands in the right one.
+	tx, err := d.pool.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "select set_config('search_path', 'pg_catalog', true)"); err != nil {
+		return nil, err
+	}
+	types := map[string]*schemadiff.Type{}
 	var name, kind, comment, def string
-	if err := each(ctx, d.pool, `
+	var label sql.NullString
+	if err := each(ctx, tx, `
+		select t.typname, e.enumlabel
+		from pg_type t join pg_namespace n on n.oid = t.typnamespace
+		left join pg_enum e on e.enumtypid = t.oid
+		where n.nspname = $1 and t.typtype = 'e'
+		order by t.typname, e.enumsortorder`, []any{schema},
+		func() error {
+			ty := types[name]
+			if ty == nil {
+				ty = &schemadiff.Type{Name: name}
+				types[name] = ty
+				s.Types = append(s.Types, ty)
+			}
+			if label.Valid {
+				ty.Labels = append(ty.Labels, label.String)
+			}
+			return nil
+		}, &name, &label); err != nil {
+		return nil, err
+	}
+	tables := map[string]*schemadiff.Table{}
+	if err := each(ctx, tx, `
 		select c.relname, c.relkind::text, coalesce(obj_description(c.oid, 'pg_class'), ''),
 		       case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid, true) else '' end
 		from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -67,24 +101,26 @@ func (d *DB) pgSnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 		}, &name, &kind, &comment, &def); err != nil {
 		return nil, err
 	}
-	var col, typ string
+	var col, typ, identity, generated string
 	var nullable bool
-	if err := each(ctx, d.pool, `
+	if err := each(ctx, tx, `
 		select c.relname, a.attname, format_type(a.atttypid, a.atttypmod), not a.attnotnull,
-		       coalesce(pg_get_expr(ad.adbin, ad.adrelid), ''), coalesce(col_description(c.oid, a.attnum), '')
+		       coalesce(pg_get_expr(ad.adbin, ad.adrelid), ''), coalesce(col_description(c.oid, a.attnum), ''),
+		       a.attidentity::text, a.attgenerated::text
 		from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
 		left join pg_attrdef ad on ad.adrelid = a.attrelid and ad.adnum = a.attnum
 		where n.nspname = $1 and a.attnum > 0 and not a.attisdropped and c.relkind in ('r', 'p')
 		order by c.relname, a.attnum`, []any{schema},
 		func() error {
 			if t := tables[name]; t != nil {
-				t.Columns = append(t.Columns, schemadiff.Column{Name: col, Type: typ, Nullable: nullable, Default: def, Comment: comment})
+				t.Columns = append(t.Columns, schemadiff.Column{Name: col, Type: typ, Nullable: nullable, Default: def, Comment: comment,
+					Identity: identity, Generated: generated == "s"})
 			}
 			return nil
-		}, &name, &col, &typ, &nullable, &def, &comment); err != nil {
+		}, &name, &col, &typ, &nullable, &def, &comment, &identity, &generated); err != nil {
 		return nil, err
 	}
-	if err := each(ctx, d.pool, `
+	if err := each(ctx, tx, `
 		select c.relname, con.conname, con.contype::text, pg_get_constraintdef(con.oid)
 		from pg_constraint con join pg_class c on c.oid = con.conrelid join pg_namespace n on n.oid = c.relnamespace
 		where n.nspname = $1 and con.contype in ('p', 'u', 'c', 'f', 'x') order by 1, 2`, []any{schema},
@@ -99,7 +135,7 @@ func (d *DB) pgSnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 		}, &name, &col, &kind, &def); err != nil {
 		return nil, err
 	}
-	if err := each(ctx, d.pool, `
+	if err := each(ctx, tx, `
 		select t.relname, i.relname, pg_get_indexdef(ix.indexrelid)
 		from pg_index ix join pg_class t on t.oid = ix.indrelid join pg_class i on i.oid = ix.indexrelid
 		join pg_namespace n on n.oid = t.relnamespace
@@ -125,14 +161,7 @@ func (d *DB) pgSnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 func pgCreate(schema string, t *schemadiff.Table) string {
 	var lines []string
 	for _, c := range t.Columns {
-		l := "    " + schemadiff.Ident(c.Name, "postgres") + " " + c.Type
-		if c.Default != "" {
-			l += " DEFAULT " + c.Default
-		}
-		if !c.Nullable {
-			l += " NOT NULL"
-		}
-		lines = append(lines, l)
+		lines = append(lines, "    "+schemadiff.PGColumn(c))
 	}
 	for _, p := range t.Constraints {
 		if p.Kind != "f" {
