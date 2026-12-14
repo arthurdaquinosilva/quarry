@@ -112,6 +112,26 @@ It asks once when a statement destroys data or writes to production.
 .BR ctrl+x ", " alt+e " or " f7
 Explain the statement under the cursor, in the Plan view.
 .TP
+.BR ctrl+q " or " f8
+Format the statement under the cursor: a clause a line, conditions
+under WHERE, subqueries indented, keywords in upper case.
+Only spacing and the case of keywords change;
+.B ctrl+z
+undoes it.
+.PP
+A statement with placeholders
+.RB ( :name ,
+.B $1
+on PostgreSQL,
+.B ?
+on MySQL and SQLite) asks for each value before it runs or is
+explained, offering the one last typed.
+Text is quoted; numbers,
+.BR null ,
+.BR true ,
+.B false
+and text already in single quotes go as they are.
+.TP
 .B ctrl+v
 Turn vi keys on or off in the editor, and remember it in
 .IR settings.toml :
@@ -264,6 +284,16 @@ The statements run, with strings masked in any that may carry a
 secret.
 .B XDG_STATE_HOME
 moves it.
+.TP
+.I ~/.local/state/quarry/tabs/
+Each connection's query tabs, put back when it opens again
+.RB ( restore_tabs
+in
+.IR settings.toml ),
+with strings masked as in the history.
+.TP
+.I ~/.local/state/quarry/crash-*.txt
+What happened when quarry crashed, to attach to an issue.
 .TP
 .I ~/.config/quarry/queries/
 Saved queries, one

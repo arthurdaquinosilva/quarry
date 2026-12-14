@@ -79,6 +79,9 @@ type Options struct {
 	// queries saved by name.
 	History  *history.Store
 	SavedDir string
+	// TabsDir keeps each connection's query tabs between runs, when set
+	// and restore_tabs is on.
+	TabsDir string
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration

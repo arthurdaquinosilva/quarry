@@ -47,7 +47,7 @@ func (m Model) explainCurrent() (Model, tea.Cmd) {
 		m.note, m.noteErr = "nothing to explain here", false
 		return m, nil
 	}
-	return m.explain(q, st.Text)
+	return m.withParams(q, st, func(m Model, st sqltext.Stmt) (Model, tea.Cmd) { return m.explain(m.q(), st.Text) })
 }
 
 func (m Model) explain(q *queryTab, stmt string) (Model, tea.Cmd) {

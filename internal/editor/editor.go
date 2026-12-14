@@ -129,6 +129,24 @@ func (e *Editor) Replace(from int, s string) {
 	e.version++
 }
 
+// ReplaceRange puts s in place of Text's bytes [start, end), as one step
+// undo takes back, and leaves the cursor at its start: formatting.
+func (e *Editor) ReplaceRange(start, end int, s string) {
+	text := e.Text()
+	start, end = max(0, min(start, len(text))), max(0, min(end, len(text)))
+	if start > end || text[start:end] == s {
+		return
+	}
+	e.save("replace")
+	text = text[:start] + s + text[end:]
+	e.lines = e.lines[:0]
+	for _, l := range strings.Split(text, "\n") {
+		e.lines = append(e.lines, []rune(l))
+	}
+	e.SetOffset(start)
+	e.version++
+}
+
 // Insert types s at the cursor; s may hold newlines (a paste).
 func (e *Editor) Insert(s string) {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")

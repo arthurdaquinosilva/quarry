@@ -65,9 +65,10 @@ type queryTab struct {
 
 	edits *edits // changes queued on the result, not applied yet
 
-	preview *previewState // a write shown before it runs
-	closing bool          // closing was confirmed
-	tx      db.TxState    // the session's transaction, as last seen
+	preview *previewState     // a write shown before it runs
+	closing bool              // closing was confirmed
+	params  map[string]string // the value last typed for each placeholder
+	tx      db.TxState        // the session's transaction, as last seen
 }
 
 func (q *queryTab) close() {
@@ -225,6 +226,12 @@ func (m Model) runCurrent() (Model, tea.Cmd) {
 		m.note, m.noteErr = "nothing to run here", false
 		return m, nil
 	}
+	return m.withParams(q, st, func(m Model, st sqltext.Stmt) (Model, tea.Cmd) { return m.runStmt(m.q(), st) })
+}
+
+// runStmt runs st, its placeholders filled in: shown first when it writes
+// and previews are on, asked about when it is dangerous.
+func (m Model) runStmt(q *queryTab, st sqltext.Stmt) (Model, tea.Cmd) {
 	info := sqltext.Classify(st.Text, m.db.Dialect)
 	if m.db.ReadOnly && info.Writes {
 		m.note, m.noteErr = fmt.Sprintf("read-only connection: %s changes the database", info.Verb), true
@@ -473,6 +480,8 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+x", "alt+e", "f7":
 		return m.explainCurrent()
+	case "ctrl+q", "f8":
+		return m.formatCurrent()
 	case "ctrl+l", "alt+h":
 		return m.openHistory()
 	case "ctrl+s", "alt+s":
@@ -861,4 +870,24 @@ func (q *queryTab) visibleCols(inner int) []visCol {
 		}
 	}
 	return out
+}
+
+// formatCurrent lays out the statement under the cursor; ctrl+z takes it
+// back.
+func (m Model) formatCurrent() (Model, tea.Cmd) {
+	q := m.q()
+	text := q.ed.Text()
+	st, ok := sqltext.At(text, q.ed.Offset(), m.db.Dialect)
+	if !ok {
+		m.note, m.noteErr = "nothing to format here", false
+		return m, nil
+	}
+	out := sqltext.Format(st.Text, m.db.Dialect)
+	if out == st.Text {
+		m.note, m.noteErr = "already formatted", false
+		return m, nil
+	}
+	q.ed.ReplaceRange(st.Start, st.End, out)
+	m.note, m.noteErr = "formatted: ctrl+z undoes it", false
+	return m, nil
 }

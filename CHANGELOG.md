@@ -19,6 +19,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Transactions: the editor card shows when the tab has a transaction open (or failed), `C` commits and `R` rolls
   back from the result, and quarry asks before closing a tab or quitting with one open. `T` turns on manual commit:
   a transaction begins before the first write, so nothing is kept until `C`.
+- SQL formatting: `ctrl+q` (or `f8`) lays out the statement under the cursor, a clause a line, conditions under
+  WHERE, subqueries indented, keywords in upper case. Only spacing and the case of keywords change, which a fuzz
+  test holds it to; `ctrl+z` undoes it.
+- Query parameters: a statement with `:name`, `$1` (PostgreSQL) or `?` (MySQL, SQLite) asks for each value before it
+  runs or is explained, offering the one last typed. Text is quoted, so a value cannot add to the statement.
+- Tabs come back: each connection's query tabs and cursors are kept when quarry quits or switches connection, and
+  put back when it opens again (`restore_tabs`). Strings are masked in a statement that may carry a secret.
+- A crash writes what happened to `~/.local/state/quarry/crash-*.txt`, keeps the tabs, and says where the report is;
+  the terminal is put back as it was.
 - `settings.toml` beside `connections.toml`, for quarry's own preferences.
 
 ### Fixed

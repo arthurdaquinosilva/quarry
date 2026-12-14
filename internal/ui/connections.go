@@ -70,6 +70,7 @@ func (m Model) list() []profile.Profile {
 // closeAll ends every session and the connection, keeping the editors'
 // text.
 func (m *Model) closeAll() {
+	m.keepTabs()
 	m.diff, m.comparing, m.er = nil, false, nil
 	for _, q := range m.queries {
 		q.close()
@@ -197,6 +198,7 @@ func (m Model) updateConn(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		m.state, m.conn, m.db, m.cat, m.picking = connected, msg.conn, msg.conn.DB, msg.cat, false
 		m.schema.reset(m.cat)
+		m.restoreTabs()
 		switch {
 		case msg.saveErr != nil:
 			m.note, m.noteErr = "connected, but the password could not be saved: "+msg.saveErr.Error(), true

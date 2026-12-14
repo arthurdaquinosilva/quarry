@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	_ "github.com/arthurdaquinosilva/tuikit/termsetup" // first: see its doc
 	"runtime/debug"
 
@@ -144,7 +145,7 @@ func main() {
 	setPath := settings.Path(path)
 	set, setErr := settings.Load(setPath)
 	opts := ui.Options{Version: version, Start: start, Profiles: saved, ProfilesPath: path,
-		History: history.Open(history.StatePath()), SavedDir: history.SavedDir(), Settings: set, SettingsPath: setPath}
+		History: history.Open(history.StatePath()), SavedDir: history.SavedDir(), TabsDir: history.TabsDir(), Settings: set, SettingsPath: setPath}
 	opts.Open = func(ctx context.Context, p profile.Profile, pw string) (*connect.Conn, error) {
 		if pw == "" && start != nil && p == *start {
 			pw = urlPassword
@@ -157,9 +158,16 @@ func main() {
 	} else if setErr != nil {
 		model = model.WithNote(setErr.Error(), true)
 	}
-	m, err := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
-	if fm, ok := m.(ui.Model); ok {
+	var report string
+	m, err := tea.NewProgram(guarded{model, &report}, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	if fm, ok := m.(guarded); ok && !errors.Is(err, tea.ErrProgramPanic) {
 		fm.Close()
+	}
+	if errors.Is(err, tea.ErrProgramPanic) {
+		if report != "" {
+			fail(1, fmt.Errorf("quarry crashed, sorry: the tabs are kept, and what happened is in %s; please attach it to an issue", report))
+		}
+		fail(1, fmt.Errorf("quarry crashed, sorry: please report it with the message above"))
 	}
 	if err != nil {
 		fail(1, err)
