@@ -28,6 +28,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   put back when it opens again (`restore_tabs`). Strings are masked in a statement that may carry a secret.
 - A crash writes what happened to `~/.local/state/quarry/crash-*.txt`, keeps the tabs, and says where the report is;
   the terminal is put back as it was.
+- Column profile: `p` on a result's column reads the whole result again, in a read-only transaction, and shows its
+  nulls, distinct values (and whether it could be a key), range, text lengths and most common values as bars.
+- Top queries: `t` in Activity lists this database's statements by the time they took in all, from
+  `pg_stat_statements` or MySQL's `performance_schema`: calls, mean, rows, pages in memory, and rows read for each
+  row returned. `e` opens one in a tab; `X` resets the statistics. When the extension is missing it says how to
+  add it.
 - Command palette: `ctrl+p`, then words of what to do; it shows each command's own key too.
 - The plan's index advice names the columns, equality before range: `CREATE INDEX ON orders (status, total);`, and
   gives up on an OR, which one index does not serve. Explaining the same statement again compares the two runs:

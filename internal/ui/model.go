@@ -138,6 +138,7 @@ type Model struct {
 	question *question
 	prompt   *prompt
 	palette  *paletteState
+	top      topState
 	note     string
 	noteErr  bool
 }
@@ -267,9 +268,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateScript(msg)
 	case planMsg:
 		return m.updatePlan(msg)
+	case topMsg:
+		m.top.loading, m.top.list, m.top.note, m.top.err = false, msg.list, msg.note, msg.err
+		m.top.cur.Move(0, len(msg.list), m.activityRows())
+		return m, nil
 	case activityMsg, activityTickMsg, signalMsg:
 		return m.updateActivity(msg)
-	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg:
+	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg, profileMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:
 		return m.updateSchema(msg)

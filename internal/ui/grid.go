@@ -94,6 +94,9 @@ func (m Model) queryView(w, h int) (string, []string) {
 	if q.focus != focusEditor {
 		hints = append(txHints(q), hints...)
 	}
+	if q.profile != nil {
+		hints = []string{chrome.Hint("esc", "close the profile")}
+	}
 	if q.preview != nil && !q.preview.running {
 		hints = []string{chrome.Hint("enter", "run it"), chrome.Hint("esc", "drop it")}
 	}
@@ -128,6 +131,8 @@ func (m Model) resultCard(q *queryTab, w, h int) string {
 		return widget.Card("Done", "", m.execBody(q, inner), w, h, focused)
 	case q.edits != nil && q.edits.review:
 		return m.editsCard(q, w, h)
+	case q.profile != nil:
+		return m.profileCard(q, w, h)
 	case q.detail:
 		return m.valueCard(q, w, h)
 	}

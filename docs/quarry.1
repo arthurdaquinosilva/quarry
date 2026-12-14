@@ -172,6 +172,21 @@ the session. quarry asks first.
 In the Activity view: the biggest tables, with indexes, dead rows and
 the last vacuum; again for the sessions.
 .TP
+.B t
+In the Activity view: the statements that took most time in all, from
+.B pg_stat_statements
+or MySQL's
+.BR performance_schema ;
+.B e
+opens one in a tab,
+.B X
+resets the statistics.
+.TP
+.B p
+In a result: profile the selected column over the whole result, read
+again in a read-only transaction: nulls, distinct values, range, text
+lengths and the most common values.
+.TP
 .BR ctrl+l " or " alt+h
 History and saved queries: type to narrow,
 .B enter

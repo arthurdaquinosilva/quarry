@@ -74,7 +74,7 @@ func (m Model) activityDue() bool {
 		// every page of the file: read once, again on r or a new catalog.
 		return false
 	}
-	return m.tab == tabActivity && !m.help && m.state == connected && !m.showsPicker() && !a.loading && !a.paused &&
+	return m.tab == tabActivity && !m.top.on && !m.help && m.state == connected && !m.showsPicker() && !a.loading && !a.paused &&
 		(a.at.IsZero() || time.Since(a.at) >= refreshEvery)
 }
 
@@ -264,6 +264,13 @@ func (m Model) tabNames() map[int64]string {
 }
 
 func (m Model) activityKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+	if m.top.on {
+		return m.topKey(msg)
+	}
+	if msg.String() == "t" {
+		m.top.on = true
+		return m.loadTop()
+	}
 	a := &m.activity
 	rows := m.activityRows()
 	if a.sizesView || m.noSessions() {
@@ -366,12 +373,15 @@ func (m Model) askSignal(b db.Backend, kill bool) Model {
 }
 
 func (m Model) activityView(w, h int) (string, []string) {
+	if m.top.on {
+		return m.topView(w, h)
+	}
 	if m.activity.sizesView || m.noSessions() {
 		return m.sizesView(w, h)
 	}
 	a := m.activity
 	hints := []string{chrome.Hint("↑↓", "select"), chrome.Hint("c", "cancel"), chrome.Hint("K", "end"),
-		chrome.Hint("z", "sizes"), chrome.Hint("a", "all"), chrome.Hint("p", "pause"), chrome.Hint("?", "all keys")}
+		chrome.Hint("z", "sizes"), chrome.Hint("t", "top queries"), chrome.Hint("a", "all"), chrome.Hint("p", "pause"), chrome.Hint("?", "all keys")}
 	top, bottom := activitySplit(h)
 	names := m.tabNames()
 	active, waiting, idleTx := 0, 0, 0

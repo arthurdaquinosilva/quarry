@@ -68,6 +68,7 @@ type queryTab struct {
 	preview *previewState     // a write shown before it runs
 	closing bool              // closing was confirmed
 	params  map[string]string // the value last typed for each placeholder
+	profile *profileState     // a column of the result described
 	tx      db.TxState        // the session's transaction, as last seen
 }
 
@@ -258,6 +259,10 @@ func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd)
 		q.res = nil
 	}
 	q.ran, q.err, q.errAt, q.detail, q.script = st, nil, -1, false, nil
+	if q.profile != nil {
+		q.profile.cancel()
+		q.profile = nil
+	}
 	q.row, q.col, q.colOff, q.widths, q.measured, q.toEnd = widget.Cursor{}, 0, 0, nil, 0, false
 	q.running, q.started = true, time.Now()
 	if q.sess == nil {
@@ -319,6 +324,8 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case previewMsg:
 		return m.updatePreview(msg)
+	case profileMsg:
+		return m.updateProfile(msg)
 	case txMsg:
 		return m.updateTx(msg)
 	case sessionMsg:
@@ -600,7 +607,19 @@ func (m Model) toggleVi() (tea.Model, tea.Cmd) {
 func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	q := m.q()
 	k := msg.String()
+	if q.profile != nil {
+		switch k {
+		case "ctrl+c":
+			q.profile.cancel()
+		case "esc", "p", "q":
+			q.profile.cancel()
+			q.profile = nil
+		}
+		return m, nil
+	}
 	switch k {
+	case "p":
+		return m.profileColumn(q)
 	case "esc", "i", "e", "a":
 		if q.detail && k == "esc" {
 			q.detail = false
