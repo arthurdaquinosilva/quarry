@@ -6,7 +6,7 @@ FUZZTIME ?= 30s
 PREFIX  ?= /usr/local
 MANDIR  ?= $(PREFIX)/share/man/man1
 
-.PHONY: build run demo check test lint frames fuzz live live-down screenshots dist install
+.PHONY: build run demo check test lint frames fuzz live live-down playground screenshots dist install
 
 # Test servers for make live, in Docker (colima on macOS).
 PG_URL    ?= postgres://postgres:quarry-test@localhost:55432/postgres
@@ -64,6 +64,13 @@ fuzz: ## run every fuzz target for FUZZTIME each (default 30s)
 			echo "== $$pkg $$t"; go test $$pkg -run '^$$' -fuzz "^$$t\$$" -fuzztime $(FUZZTIME) || exit 1; \
 		done; \
 	done
+
+playground: ## a made-up shop in the test PostgreSQL to try quarry on: quarry playground
+	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine >/dev/null
+	@until docker exec quarry-pg pg_isready -U postgres -q; do sleep 1; done
+	@echo "select 'create database playground' where not exists (select from pg_database where datname = 'playground') \\gexec" | docker exec -i quarry-pg psql -U postgres -q
+	docker exec -i quarry-pg psql -U postgres -d playground -v ON_ERROR_STOP=1 -q < testdata/playground.sql
+	@echo "loaded: postgres://postgres@localhost:55432/playground (password quarry-test), schemas shop and shop_old"
 
 live: ## start PostgreSQL and MySQL in Docker and test against them
 	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine >/dev/null

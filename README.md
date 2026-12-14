@@ -90,6 +90,7 @@ make demo                                       # a made-up shop database, in SQ
 ./bin/quarry app.db                             # or a SQLite file
 make check                                      # gofmt, vet, tests
 make live                                       # tests against PostgreSQL and MySQL in Docker
+make playground                                 # a made-up shop in that PostgreSQL, to try quarry on
 make fuzz                                       # the lexer, splitter, completion and more
 ```
 
