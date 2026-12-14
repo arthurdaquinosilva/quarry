@@ -52,6 +52,9 @@ func topCase(t *testing.T, d *DB, setup string) {
 func TestLiveTopPostgres(t *testing.T) {
 	d := liveDB(t, "QUARRY_PG")
 	topCase(t, d, "create extension if not exists pg_stat_statements")
+	if list, _, _ := d.TopQueries(context.Background()); len(list) == 0 {
+		return // not loaded here: the note was checked above
+	}
 	// The extension's schema need not be on the search path.
 	d.pool.SetMaxOpenConns(1)
 	if _, err := d.pool.Exec("set search_path = pg_catalog"); err != nil {

@@ -234,7 +234,8 @@ func (d *DB) pgCatalog(ctx context.Context) (*Catalog, error) {
 	err := each(ctx, d.pool, `
 		select n.nspname, c.relname, c.relkind::text, coalesce(obj_description(c.oid, 'pg_class'), ''),
 		       c.reltuples::bigint,
-		       case when c.relkind in ('r', 'm', 'p') then pg_total_relation_size(c.oid) else -1 end
+		       -- NULL when the table is dropped while this runs
+		       coalesce(case when c.relkind in ('r', 'm', 'p') then pg_total_relation_size(c.oid) end, -1)
 		from pg_class c join pg_namespace n on n.oid = c.relnamespace
 		where c.relkind in ('r', 'v', 'm', 'f', 'p') and not c.relispartition and `+pgUser, nil,
 		func() error { b.addTable(schema, name, kinds[kind], comment, rows, bytes); return nil },
