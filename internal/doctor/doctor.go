@@ -172,6 +172,12 @@ func Run(ctx context.Context, p profile.Profile, password string, e Env) *Report
 			pw = got
 			add("password", OK, "in the keychain", "")
 		case errors.Is(err, secret.ErrNotFound):
+			if w, ok := e.Keychain.(interface{ Writable() error }); ok {
+				if werr := w.Writable(); werr != nil {
+					add("password", Partial, "not in the keychain, and it cannot be saved now", werr.Error())
+					break
+				}
+			}
 			add("password", Partial, "not in the keychain yet", "quarry "+p.Name+" asks for it once and keeps it")
 		default:
 			add("password", Partial, err.Error(), "")

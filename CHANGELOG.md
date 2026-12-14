@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A password that could not be saved because the macOS keychain is locked, which it stays inside tmux or ssh where
+  it cannot ask to be unlocked, said only "exit status 36". It now says so and what to run (`security
+  unlock-keychain`), and `quarry doctor` finds it before connecting.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

@@ -11,6 +11,7 @@ package secret
 import (
 	"errors"
 	"fmt"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
@@ -45,6 +46,27 @@ func (system) Set(name, password string) error { return explain(keyring.Set(Serv
 
 func (system) Delete(name string) error { return explain(keyring.Delete(Service, name)) }
 
+// errLocked is macOS's keychain locked where it cannot ask to be
+// unlocked: security(1) exits 36, "User interaction is not allowed".
+var errLocked = errors.New("the macOS keychain is locked, and cannot ask to be unlocked from this terminal " +
+	"(tmux and ssh sessions run outside the desktop): run security unlock-keychain here, " +
+	"then connect again; until then quarry asks for the password each time")
+
+// Writable says why passwords cannot be saved, if they cannot: on macOS,
+// a locked keychain reads (missing passwords) but refuses to save. It
+// asks the keychain without changing it.
+func (system) Writable() error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	err := exec.Command("/usr/bin/security", "show-keychain-info").Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 36 {
+		return errLocked
+	}
+	return nil
+}
+
 // explain turns a keyring error into one that says what to do. It never
 // includes the password: go-keyring's errors do not carry it.
 func explain(err error) error {
@@ -57,6 +79,9 @@ func explain(err error) error {
 		return fmt.Errorf("no keychain on %s: use password = \"env\" or \"prompt\"", runtime.GOOS)
 	}
 	msg := err.Error()
+	if runtime.GOOS == "darwin" && strings.Contains(msg, "exit status 36") {
+		return errLocked
+	}
 	if runtime.GOOS == "linux" && (strings.Contains(msg, "org.freedesktop.secrets") || strings.Contains(msg, "dbus") || strings.Contains(msg, "DBus")) {
 		return fmt.Errorf("no Secret Service to keep passwords in (install and unlock gnome-keyring or KWallet, or use password = \"env\" or \"prompt\"): %v", err)
 	}
