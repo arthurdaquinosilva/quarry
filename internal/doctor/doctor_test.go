@@ -3,6 +3,7 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -99,5 +100,30 @@ func TestThroughSSH(t *testing.T) {
 	r = Run(context.Background(), p, "", Env{Keychain: &secret.Memory{}, Home: home, Tunnel: tunnel.Options{Home: home, AgentSock: "-"}})
 	if a := areas(r); a["ssh"].Status != Failed || !strings.Contains(a["ssh"].Detail, "not in") || len(r.Checks) != 2 {
 		t.Errorf("%+v", r.Checks)
+	}
+}
+
+// lockedKeychain reads, finding nothing, but cannot save: macOS's
+// keychain, locked inside tmux.
+type lockedKeychain struct{ secret.Memory }
+
+func (*lockedKeychain) Writable() error { return errors.New("the keychain is locked") }
+
+func TestLockedKeychainIsSaid(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	p := profile.Defaults(profile.Profile{Name: "x", URL: "postgres://app@" + ln.Addr().String() + "/shop"})
+	r := Run(context.Background(), p, "", Env{Keychain: &lockedKeychain{}, Timeout: 2 * time.Second})
+	if c := areas(r)["password"]; c.Status != Partial || !strings.Contains(c.Detail, "cannot be saved") || !strings.Contains(c.Fix, "locked") {
+		t.Errorf("%+v", c)
 	}
 }
