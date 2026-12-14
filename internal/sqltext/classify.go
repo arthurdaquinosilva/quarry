@@ -181,3 +181,79 @@ func explained(stmt string, d Dialect) string {
 	}
 	return stmt[toks[i].Pos:]
 }
+
+// significant is stmt's tokens at parenthesis depth 0, spaces and
+// comments left out.
+func significant(stmt string, d Dialect) []Token {
+	var out []Token
+	depth := 0
+	for _, t := range Lex(stmt, d) {
+		switch {
+		case t.Kind == Space || t.Kind == Comment:
+			continue
+		case t.Text == "(":
+			depth++
+		case t.Text == ")":
+			depth--
+		case depth == 0:
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// HasWord says whether stmt holds the keyword w outside parentheses.
+func HasWord(stmt, w string, d Dialect) bool {
+	for _, t := range significant(stmt, d) {
+		if t.Is(w) {
+			return true
+		}
+	}
+	return false
+}
+
+// Target is the table a write names, as written ("shop"."orders",
+// orders): after UPDATE, DELETE FROM, INSERT INTO, REPLACE INTO or MERGE
+// INTO, past a WITH. Empty when there is none.
+func Target(stmt string, d Dialect) string {
+	toks := significant(stmt, d)
+	for i := 0; i < len(toks); i++ {
+		t := toks[i]
+		var skip []string
+		switch {
+		case t.Is("UPDATE"):
+			skip = []string{"ONLY"}
+		case t.Is("DELETE"):
+			skip = []string{"FROM", "ONLY"}
+		case t.Is("INSERT"), t.Is("REPLACE"), t.Is("MERGE"):
+			skip = []string{"IGNORE", "INTO", "OR", "ROLLBACK", "ABORT", "FAIL", "REPLACE"}
+		default:
+			continue
+		}
+		j := i + 1
+		for j < len(toks) && toks[j].Kind == Word && contains(skip, toks[j]) {
+			j++
+		}
+		var b strings.Builder
+		for j < len(toks) && (toks[j].Kind == Word || toks[j].Kind == Quoted) {
+			b.WriteString(toks[j].Text)
+			if j+2 < len(toks) && toks[j+1].Text == "." {
+				b.WriteString(".")
+				j += 2
+				continue
+			}
+			break
+		}
+		return b.String()
+	}
+	return ""
+}
+
+func contains(words []string, t Token) bool {
+	for _, w := range words {
+		if t.Is(w) {
+			return true
+		}
+	}
+	return false
+}

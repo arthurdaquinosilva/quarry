@@ -19,10 +19,16 @@ type Settings struct {
 	Vi bool
 	// RestoreTabs reopens the last session's query tabs.
 	RestoreTabs bool
+	// PreviewWrites runs an UPDATE, DELETE or INSERT first in a
+	// transaction rolled back, and shows what it would do.
+	PreviewWrites bool
+	// ManualCommit begins a transaction before the first write, so that
+	// nothing is kept until COMMIT.
+	ManualCommit bool
 }
 
 // Defaults are the settings before any are saved.
-func Defaults() Settings { return Settings{RestoreTabs: true} }
+func Defaults() Settings { return Settings{RestoreTabs: true, PreviewWrites: true} }
 
 // Path is where the settings live, beside connectionsPath.
 func Path(connectionsPath string) string {
@@ -62,14 +68,14 @@ func Load(path string) (Settings, error) {
 			default:
 				return s, fmt.Errorf("%s:%d: editor is vi or default, not %q", path, n, v)
 			}
-		case "restore_tabs":
+		case "restore_tabs", "preview_writes", "manual_commit":
 			b, err := strconv.ParseBool(v)
 			if err != nil {
-				return s, fmt.Errorf("%s:%d: restore_tabs is true or false, not %q", path, n, v)
+				return s, fmt.Errorf("%s:%d: %s is true or false, not %q", path, n, k, v)
 			}
-			s.RestoreTabs = b
+			*map[string]*bool{"restore_tabs": &s.RestoreTabs, "preview_writes": &s.PreviewWrites, "manual_commit": &s.ManualCommit}[k] = b
 		default:
-			return s, fmt.Errorf("%s:%d: unknown setting %q (editor, restore_tabs)", path, n, k)
+			return s, fmt.Errorf("%s:%d: unknown setting %q (editor, restore_tabs, preview_writes, manual_commit)", path, n, k)
 		}
 	}
 	return s, sc.Err()
@@ -77,7 +83,8 @@ func Load(path string) (Settings, error) {
 
 // Save writes s to path, through a temporary file.
 func Save(path string, s Settings) error {
-	vals := map[string]string{"editor": `"default"`, "restore_tabs": strconv.FormatBool(s.RestoreTabs)}
+	vals := map[string]string{"editor": `"default"`, "restore_tabs": strconv.FormatBool(s.RestoreTabs),
+		"preview_writes": strconv.FormatBool(s.PreviewWrites), "manual_commit": strconv.FormatBool(s.ManualCommit)}
 	if s.Vi {
 		vals["editor"] = `"vi"`
 	}
@@ -89,7 +96,9 @@ func Save(path string, s Settings) error {
 	var b strings.Builder
 	b.WriteString("# quarry's settings; quarry writes this file when you change them in the app.\n")
 	b.WriteString("# editor        \"vi\" for vi keys in the editor (ctrl+v toggles them), or \"default\".\n")
-	b.WriteString("# restore_tabs  reopen the last session's query tabs.\n")
+	b.WriteString("# restore_tabs    reopen the last session's query tabs.\n")
+	b.WriteString("# preview_writes  run UPDATE, DELETE and INSERT first in a transaction rolled back, to show what they do.\n")
+	b.WriteString("# manual_commit   begin a transaction before the first write: nothing is kept until you commit.\n")
 	for _, k := range keys {
 		fmt.Fprintf(&b, "%s = %s\n", k, vals[k])
 	}

@@ -39,6 +39,13 @@ func (m Model) queryView(w, h int) (string, []string) {
 	if len(m.queries) > 1 {
 		info = style.S.Muted.Render(fmt.Sprintf("‹ %d of %d ›", m.qi+1, len(m.queries)))
 	}
+	if b := txBadge(q); b != "" {
+		if info != "" {
+			info = b + style.S.Faint.Render("  ·  ") + info
+		} else {
+			info = b
+		}
+	}
 	if st := q.ed.ViStatus(); st != "" {
 		mode := style.S.Key.Render(safe.Line(st))
 		if q.ed.Mode() == editor.Insert {
@@ -84,6 +91,15 @@ func (m Model) queryView(w, h int) (string, []string) {
 		hints = []string{chrome.Hint("↑↓←→", "move"), chrome.Hint("enter", "value"), chrome.Hint("s", "sort"),
 			chrome.Hint("/", "filter"), chrome.Hint("f", "freeze"), chrome.Hint("x", "export"), chrome.Hint("e", "editor"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	}
+	if q.focus != focusEditor {
+		hints = append(txHints(q), hints...)
+	}
+	if q.profile != nil {
+		hints = []string{chrome.Hint("esc", "close the profile")}
+	}
+	if q.preview != nil && !q.preview.running {
+		hints = []string{chrome.Hint("enter", "run it"), chrome.Hint("esc", "drop it")}
+	}
 	if q.running || (q.res != nil && q.res.Fetching()) {
 		hints = append([]string{chrome.Hint("ctrl+c", "cancel")}, hints...)
 	}
@@ -97,6 +113,8 @@ func (m Model) resultCard(q *queryTab, w, h int) string {
 	inner := widget.CardInner(w)
 	wrap := func(st lipgloss.Style, s string) []string { return strings.Split(st.Width(inner).Render(s), "\n") }
 	switch {
+	case q.preview != nil:
+		return m.previewCard(q, w, h)
 	case q.script != nil && (q.running || q.err != nil || q.res == nil):
 		return m.scriptCard(q, w, h, focused)
 	case q.running:
@@ -113,6 +131,8 @@ func (m Model) resultCard(q *queryTab, w, h int) string {
 		return widget.Card("Done", "", m.execBody(q, inner), w, h, focused)
 	case q.edits != nil && q.edits.review:
 		return m.editsCard(q, w, h)
+	case q.profile != nil:
+		return m.profileCard(q, w, h)
 	case q.detail:
 		return m.valueCard(q, w, h)
 	}

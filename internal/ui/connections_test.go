@@ -167,7 +167,7 @@ func TestLostConnectionReopens(t *testing.T) {
 	m := demoModel(t, 120, 30).(Model)
 	q := m.q()
 	old := q.sess
-	got, cmd := m.Update(runMsg{q.id, nil, driver.ErrBadConn})
+	got, cmd := m.Update(runMsg{id: q.id, err: driver.ErrBadConn})
 	got = drive(got, cmd)
 	g := got.(Model)
 	if !strings.Contains(g.note, "connection was lost") {

@@ -11,9 +11,43 @@ versions follow [Semantic Versioning](https://semver.org/).
   ,`) and text objects (`iw aw i" a" i' i( a( i[ i{ ip`); `x X s S r J p P ~ D C Y o O`; `/ ? n N * #`; `.` repeats
   the last change. A whole insert undoes as one step. The editor card shows the mode. `ctrl+r` still runs the
   statement under the cursor, so redo is `ctrl+y`.
+- Write preview: `ctrl+r` on an UPDATE, DELETE or INSERT runs it first in a transaction that is rolled back, and
+  shows what it would do: the rows it writes; on PostgreSQL, the rows written in other tables through cascades and
+  triggers; a sample of the rows, an UPDATE's as old → new; the locks it takes. `enter` runs it, `esc` drops it.
+  A write that fails, a foreign key refusing a delete, fails in the preview and writes nothing. On by default
+  (`preview_writes` in `settings.toml`).
+- Transactions: the editor card shows when the tab has a transaction open (or failed), `C` commits and `R` rolls
+  back from the result, and quarry asks before closing a tab or quitting with one open. `T` turns on manual commit:
+  a transaction begins before the first write, so nothing is kept until `C`.
+- SQL formatting: `ctrl+q` (or `f8`) lays out the statement under the cursor, a clause a line, conditions under
+  WHERE, subqueries indented, keywords in upper case. Only spacing and the case of keywords change, which a fuzz
+  test holds it to; `ctrl+z` undoes it.
+- Query parameters: a statement with `:name`, `$1` (PostgreSQL) or `?` (MySQL, SQLite) asks for each value before it
+  runs or is explained, offering the one last typed. Text is quoted, so a value cannot add to the statement.
+- Tabs come back: each connection's query tabs and cursors are kept when quarry quits or switches connection, and
+  put back when it opens again (`restore_tabs`). Strings are masked in a statement that may carry a secret.
+- A crash writes what happened to `~/.local/state/quarry/crash-*.txt`, keeps the tabs, and says where the report is;
+  the terminal is put back as it was.
+- Completion of values: in a string after `=`, `<>` or `IN (`, the column's values are offered: PostgreSQL's enum
+  labels in their order, else the most common values from its statistics, else the most common among the rows,
+  counted in at most a second. Each column is read once.
+- Column profile: `p` on a result's column reads the whole result again, in a read-only transaction, and shows its
+  nulls, distinct values (and whether it could be a key), range, text lengths and most common values as bars.
+- Top queries: `t` in Activity lists this database's statements by the time they took in all, from
+  `pg_stat_statements` or MySQL's `performance_schema`: calls, mean, rows, pages in memory, and rows read for each
+  row returned. `e` opens one in a tab; `X` resets the statistics. When the extension is missing it says how to
+  add it.
+- Command palette: `ctrl+p`, then words of what to do; it shows each command's own key too.
+- The plan's index advice names the columns, equality before range: `CREATE INDEX ON orders (status, total);`, and
+  gives up on an OR, which one index does not serve. Explaining the same statement again compares the two runs:
+  "Last time 30.2 ms, now 7.31 ms: 4.1× faster. orders: Seq Scan → Bitmap Heap Scan."
+- Closing the terminal window (SIGHUP) or a kill (SIGTERM) ends quarry as `q` does, so the tabs are kept.
 - `settings.toml` beside `connections.toml`, for quarry's own preferences.
 
 ### Fixed
+- Characters that arrived together, as a paste without bracketed paste sends them, were read as one key when they
+  spelled a key's name: pasting `delete from …` lost the word `delete`, and `end` jumped to the line's end. In the
+  editor they are now text; elsewhere, single keys.
 - A password that could not be saved because the macOS keychain is locked, which it stays inside tmux or ssh where
   it cannot ask to be unlocked, said only "exit status 36". It now says so and what to run (`security
   unlock-keychain`), and `quarry doctor` finds it before connecting.

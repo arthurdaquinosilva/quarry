@@ -79,6 +79,9 @@ type Options struct {
 	// queries saved by name.
 	History  *history.Store
 	SavedDir string
+	// TabsDir keeps each connection's query tabs between runs, when set
+	// and restore_tabs is on.
+	TabsDir string
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration
@@ -134,6 +137,9 @@ type Model struct {
 
 	question *question
 	prompt   *prompt
+	palette  *paletteState
+	top      topState
+	values   map[string][]string // each column's values, read once to complete strings
 	note     string
 	noteErr  bool
 }
@@ -158,6 +164,7 @@ type prompt struct {
 func New(opts Options) Model {
 	m := Model{opts: opts, set: opts.Settings, learn: viewport.New(0, 0), profiles: opts.Profiles}
 	m.schema.open = map[string]bool{}
+	m.values = map[string][]string{}
 	m.newQuery("")
 	if opts.Start != nil {
 		m.state, m.prof = connecting, *opts.Start
@@ -263,13 +270,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateScript(msg)
 	case planMsg:
 		return m.updatePlan(msg)
+	case topMsg:
+		m.top.loading, m.top.list, m.top.note, m.top.err = false, msg.list, msg.note, msg.err
+		m.top.cur.Move(0, len(msg.list), m.activityRows())
+		return m, nil
 	case activityMsg, activityTickMsg, signalMsg:
 		return m.updateActivity(msg)
-	case sessionMsg, runMsg, rowsMsg, cancelMsg:
+	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg, profileMsg, valuesMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:
 		return m.updateSchema(msg)
 	case tea.KeyMsg:
+		if msg.Type == tea.KeyRunes && len(msg.Runes) > 1 && !msg.Paste {
+			return m.burst(msg)
+		}
 		return m.key(msg)
 	case tea.MouseMsg:
 		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && (msg.Y == chrome.TabRow || msg.Y == chrome.TabRow+1) {
@@ -344,6 +358,12 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			return m.histKey(msg)
 		}
+	}
+	if m.palette != nil {
+		return m.paletteKey(msg)
+	}
+	if k == "ctrl+p" && m.question == nil && !(m.tab == tabQuery && m.q().comp != nil) {
+		return m.openPalette()
 	}
 	if m.help {
 		switch k {
@@ -462,6 +482,8 @@ func (m Model) View() string {
 	hints := []string{chrome.Hint("tab", "next view"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	var body string
 	switch {
+	case m.palette != nil:
+		body, hints = m.paletteView(bw, bh)
 	case m.help:
 		body = chrome.HelpScrolled(style.S.Muted.Render("quarry "+m.opts.Version), helpGroups, helpNote, bw, bh, m.helpOff)
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("esc", "close")}
@@ -506,6 +528,18 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	if n > 0 {
 		m.question = &question{msg: fmt.Sprintf("%s not applied. Quit and lose them?", plural(n, "change")), yes: func(m Model) (Model, tea.Cmd) {
+			return m, tea.Quit
+		}}
+		return m, nil
+	}
+	open := 0
+	for _, q := range m.queries {
+		if q.tx != db.TxNone {
+			open++
+		}
+	}
+	if open > 0 {
+		m.question = &question{msg: fmt.Sprintf("%s open. Quit and roll back?", plural(open, "transaction")), yes: func(m Model) (Model, tea.Cmd) {
 			return m, tea.Quit
 		}}
 		return m, nil
@@ -565,4 +599,38 @@ func newInput() textinput.Model {
 		in.Cursor.SetMode(cursor.CursorStatic)
 	}
 	return in
+}
+
+// burst handles several characters that arrived as one key message, as a
+// fast paste without bracketed paste, or typing over a slow link, sends
+// them. Whole, they could spell a key's name ("delete", "end"), so the
+// editor takes them as text and everything else as single keys.
+func (m Model) burst(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.typing() && m.prompt == nil && m.hist == nil && m.palette == nil && m.question == nil &&
+		m.tab == tabQuery && m.state == connected && !m.showsPicker() {
+		q := m.q()
+		if q.focus == focusEditor && q.ed.Typing() {
+			q.comp = nil
+			q.ed.Insert(string(msg.Runes))
+			q.errAt = -1
+			return m, nil
+		}
+	}
+	var cmds []tea.Cmd
+	var mm tea.Model = m
+	for _, r := range msg.Runes {
+		k := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: msg.Alt}
+		switch r {
+		case '\r', '\n':
+			k = tea.KeyMsg{Type: tea.KeyEnter}
+		case '\t':
+			k = tea.KeyMsg{Type: tea.KeyTab}
+		case ' ':
+			k = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+		}
+		var cmd tea.Cmd
+		mm, cmd = mm.Update(k)
+		cmds = append(cmds, cmd)
+	}
+	return mm, tea.Batch(cmds...)
 }

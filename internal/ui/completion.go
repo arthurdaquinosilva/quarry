@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,10 +30,13 @@ const compRows = 6
 // openCompletion suggests what may come at the cursor. Typing opens it
 // only once a word has two letters or follows a dot; ctrl+space (explicit)
 // opens it anywhere.
-func (m Model) openCompletion(q *queryTab, explicit bool) {
+func (m Model) openCompletion(q *queryTab, explicit bool) tea.Cmd {
 	q.comp = nil
 	if m.cat == nil {
-		return
+		return nil
+	}
+	if cmd, ok := m.completeValue(q, explicit); ok {
+		return cmd
 	}
 	word, from := q.ed.WordBefore()
 	if !explicit {
@@ -40,7 +44,7 @@ func (m Model) openCompletion(q *queryTab, explicit bool) {
 		line := []rune(q.ed.Line(row))
 		dot := from > 0 && from <= len(line) && line[from-1] == '.'
 		if len([]rune(word)) < 2 && !dot || col != from+len([]rune(word)) {
-			return
+			return nil
 		}
 	}
 	text, off := q.ed.Text(), q.ed.Offset()
@@ -50,9 +54,58 @@ func (m Model) openCompletion(q *queryTab, explicit bool) {
 	}
 	items := complete.Suggest(m.cat, m.db.Dialect, text[start:end], off-start)
 	if len(items) == 0 {
-		return
+		return nil
 	}
 	q.comp = &completion{items: items, from: from, chosen: explicit}
+	return nil
+}
+
+type valuesMsg struct {
+	tab    int
+	key    string
+	values []string
+}
+
+// completeValue offers the values of the column whose string the cursor
+// is in (status = 'ne): read once a column, in the background, then
+// narrowed as the string grows. ok is false outside such a string.
+func (m Model) completeValue(q *queryTab, explicit bool) (tea.Cmd, bool) {
+	text, off := q.ed.Text(), q.ed.Offset()
+	start, end := 0, len(text)
+	if st, ok := sqltext.At(text, off, m.db.Dialect); ok && st.Start <= off {
+		start, end = st.Start, max(st.End, off)
+	}
+	slot, ok := complete.ValueSlot(m.cat, m.db.Dialect, text[start:end], off-start)
+	if !ok {
+		return nil, false
+	}
+	key := slot.Table.Schema + "\x00" + slot.Table.Name + "\x00" + slot.Column
+	vs, known := m.values[key]
+	if !known {
+		d, id, t, col := m.db, q.id, slot.Table, slot.Column
+		return func() tea.Msg {
+			vs, _ := d.ColumnValues(context.Background(), t, col, "")
+			if vs == nil {
+				vs = []string{}
+			}
+			return valuesMsg{id, key, vs}
+		}, true
+	}
+	items := complete.ValueItems(vs, slot.Typed)
+	if len(items) == 0 {
+		return nil, true
+	}
+	_, col := q.ed.Cursor()
+	q.comp = &completion{items: items, from: max(0, col-len([]rune(slot.Typed))), chosen: explicit}
+	return nil, true
+}
+
+func (m Model) updateValues(msg valuesMsg) (Model, tea.Cmd) {
+	m.values[msg.key] = msg.values
+	if q := m.q(); q.id == msg.tab && q.focus == focusEditor && q.ed.Typing() {
+		return m, m.openCompletion(q, false)
+	}
+	return m, nil
 }
 
 // completionKey handles a key while the list is open; ok is false for

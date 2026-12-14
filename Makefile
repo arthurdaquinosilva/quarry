@@ -66,14 +66,14 @@ fuzz: ## run every fuzz target for FUZZTIME each (default 30s)
 	done
 
 playground: ## a made-up shop in the test PostgreSQL to try quarry on: quarry playground
-	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine >/dev/null
+	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine -c shared_preload_libraries=pg_stat_statements >/dev/null
 	@until docker exec quarry-pg pg_isready -U postgres -q; do sleep 1; done
 	@echo "select 'create database playground' where not exists (select from pg_database where datname = 'playground') \\gexec" | docker exec -i quarry-pg psql -U postgres -q
 	docker exec -i quarry-pg psql -U postgres -d playground -v ON_ERROR_STOP=1 -q < testdata/playground.sql
 	@echo "loaded: postgres://postgres@localhost:55432/playground (password quarry-test), schemas shop and shop_old"
 
 live: ## start PostgreSQL and MySQL in Docker and test against them
-	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine >/dev/null
+	@docker start quarry-pg >/dev/null 2>&1 || docker run -d --name quarry-pg -e POSTGRES_PASSWORD=quarry-test -p 55432:5432 postgres:17-alpine -c shared_preload_libraries=pg_stat_statements >/dev/null
 	@docker start quarry-mysql >/dev/null 2>&1 || docker run -d --name quarry-mysql -e MYSQL_ROOT_PASSWORD=quarry-test -e MYSQL_DATABASE=shop -p 53306:3306 mysql:8.4 >/dev/null
 	QUARRY_PG=$(PG_URL) QUARRY_MYSQL=$(MYSQL_URL) go test ./internal/db -run Live -count=1 -v
 

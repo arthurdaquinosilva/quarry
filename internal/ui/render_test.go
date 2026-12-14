@@ -29,16 +29,30 @@ func keyMsg(k string) tea.KeyMsg {
 		"left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "backspace": tea.KeyBackspace,
 		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
 		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace, "f6": tea.KeyF6, "f7": tea.KeyF7,
-		"ctrl+x": tea.KeyCtrlX, "ctrl+v": tea.KeyCtrlV, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
+		"ctrl+x": tea.KeyCtrlX, "ctrl+p": tea.KeyCtrlP, "ctrl+q": tea.KeyCtrlQ, "ctrl+v": tea.KeyCtrlV, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
 	}
 	if strings.HasPrefix(k, "alt+") && len(k) == 5 {
 		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k[4])}, Alt: true}
+	}
+	for name, t := range map[string]tea.KeyType{
+		"delete": tea.KeyDelete, "shift+tab": tea.KeyShiftTab, "ctrl+pgdown": tea.KeyCtrlPgDown, "ctrl+pgup": tea.KeyCtrlPgUp,
+		"ctrl+home": tea.KeyCtrlHome, "ctrl+end": tea.KeyCtrlEnd, "ctrl+left": tea.KeyCtrlLeft, "ctrl+right": tea.KeyCtrlRight,
+		"f1": tea.KeyF1, "f2": tea.KeyF2, "f3": tea.KeyF3, "f4": tea.KeyF4, "f5": tea.KeyF5, "f8": tea.KeyF8,
+		"ctrl+backspace": tea.KeyCtrlH, "ctrl+ ": tea.KeyCtrlAt, "ctrl+space": tea.KeyCtrlAt,
+	} {
+		named[name] = t
 	}
 	if t, ok := named[k]; ok {
 		if t == tea.KeySpace {
 			return tea.KeyMsg{Type: t, Runes: []rune{' '}}
 		}
 		return tea.KeyMsg{Type: t}
+	}
+	if c, ok := strings.CutPrefix(k, "ctrl+"); ok && len(c) == 1 && c[0] >= 'a' && c[0] <= 'z' {
+		return tea.KeyMsg{Type: tea.KeyCtrlA + tea.KeyType(c[0]-'a')}
+	}
+	if len([]rune(k)) > 1 {
+		panic("keyMsg: no key named " + k + "; type text with type:")
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 }
@@ -196,6 +210,15 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["export"] = press(demoModel(t, 120, 30), "type:select * from customers;", "ctrl+r", "x")
 	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
+	pm, _ := writableModel(t)
+	states["preview"] = press(pm, "type:update customers set name = upper(name) where id <= 3;", "ctrl+r")
+	pm2, _ := writableModel(t)
+	states["preview-delete"] = press(pm2, "type:delete from orders where id <= 3;", "ctrl+r")
+	states["profile"] = press(demoModel(t, 120, 40), "type:select id, country from customers;", "ctrl+r", "l", "p")
+	states["top"] = press(demoModel(t, 120, 40), "esc", "4", "t")
+	states["palette"] = press(demoModel(t, 120, 40), "ctrl+p", "type:run")
+	vm := demoModel(t, 120, 40)
+	states["vi"] = press(vm, "ctrl+v", "i", "type:select id,\n  name from customers;", "esc", "k", "V", "j")
 	for _, theme := range style.Names() {
 		frametest.WithTheme(t, theme, termenv.TrueColor)
 		for _, sz := range frametest.Sizes {

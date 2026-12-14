@@ -23,6 +23,7 @@ type Session struct {
 	mu   sync.Mutex
 	stop context.CancelFunc // cancels the running statement's context
 	cur  *Result
+	inTx bool // MySQL and SQLite: a transaction was begun and not ended
 }
 
 // Session opens a session.
@@ -154,6 +155,7 @@ func (s *Session) Run(ctx context.Context, stmt string) (*Result, error) {
 		if err != nil {
 			return nil, s.db.scrub(err)
 		}
+		s.follow(info, stmt)
 		r.affected, _ = res.RowsAffected()
 		return r, nil
 	}

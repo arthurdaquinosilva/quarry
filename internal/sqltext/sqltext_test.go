@@ -189,3 +189,23 @@ func TestCastIsNotAParameter(t *testing.T) {
 		t.Errorf("tokens: %q", got)
 	}
 }
+
+func TestTarget(t *testing.T) {
+	for in, want := range map[string]string{
+		"update orders set a = 1":                                             "orders",
+		"UPDATE ONLY shop.orders SET a = 1":                                   "shop.orders",
+		`delete from "My Table" where x`:                                      `"My Table"`,
+		"insert into order_items (a) values (1)":                              "order_items",
+		"insert or replace into t values (1)":                                 "t",
+		"with x as (select 1) update t set a = (select 1)":                    "t",
+		"with x as (delete from a returning *) insert into b select * from x": "b",
+		"select 1": "",
+	} {
+		if got := Target(in, Postgres); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+	if !HasWord("delete from t returning id", "RETURNING", Postgres) || HasWord("delete from t where id in (select returning from x)", "RETURNING", Postgres) {
+		t.Error("HasWord")
+	}
+}

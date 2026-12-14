@@ -14,8 +14,6 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/editor"
 	"github.com/arthurdaquinosilva/quarry/internal/history"
-	"github.com/arthurdaquinosilva/quarry/internal/profile"
-	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/settings"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
 	"github.com/arthurdaquinosilva/tuikit/chrome"
@@ -66,6 +64,12 @@ type queryTab struct {
 	detail   bool   // the selected value in full
 
 	edits *edits // changes queued on the result, not applied yet
+
+	preview *previewState     // a write shown before it runs
+	closing bool              // closing was confirmed
+	params  map[string]string // the value last typed for each placeholder
+	profile *profileState     // a column of the result described
+	tx      db.TxState        // the session's transaction, as last seen
 }
 
 func (q *queryTab) close() {
@@ -126,9 +130,11 @@ type sessionMsg struct {
 }
 
 type runMsg struct {
-	id  int
-	res *db.Result
-	err error
+	id      int
+	res     *db.Result
+	err     error
+	tx      db.TxState
+	txKnown bool
 }
 
 type rowsMsg struct {
@@ -221,29 +227,21 @@ func (m Model) runCurrent() (Model, tea.Cmd) {
 		m.note, m.noteErr = "nothing to run here", false
 		return m, nil
 	}
+	return m.withParams(q, st, func(m Model, st sqltext.Stmt) (Model, tea.Cmd) { return m.runStmt(m.q(), st) })
+}
+
+// runStmt runs st, its placeholders filled in: shown first when it writes
+// and previews are on, asked about when it is dangerous.
+func (m Model) runStmt(q *queryTab, st sqltext.Stmt) (Model, tea.Cmd) {
 	info := sqltext.Classify(st.Text, m.db.Dialect)
 	if m.db.ReadOnly && info.Writes {
 		m.note, m.noteErr = fmt.Sprintf("read-only connection: %s changes the database", info.Verb), true
 		return m, nil
 	}
-	var ask string
-	if info.Danger != "" {
-		ask = fmt.Sprintf("%s %s.", info.Verb, info.Danger)
+	if db.Previewable(info) && m.set.PreviewWrites && q.sess != nil && q.tx != db.TxFailed {
+		return m.preview(q, st, info)
 	}
-	if m.prof.Env == profile.Production && info.Writes {
-		if ask == "" {
-			ask = info.Verb + " writes."
-		}
-		ask = fmt.Sprintf("PRODUCTION (%s): %s", safe.Line(m.prof.Label()), ask)
-	}
-	if ask != "" {
-		m.question = &question{
-			msg: ask + " Run it?",
-			yes: func(m Model) (Model, tea.Cmd) { return m.start(m.q(), st, st.Text) },
-		}
-		return m, nil
-	}
-	return m.start(q, st, st.Text)
+	return m.confirmAndStart(q, st, info)
 }
 
 // start runs text in q's session: st is where it came from in the editor,
@@ -261,6 +259,10 @@ func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd)
 		q.res = nil
 	}
 	q.ran, q.err, q.errAt, q.detail, q.script = st, nil, -1, false, nil
+	if q.profile != nil {
+		q.profile.cancel()
+		q.profile = nil
+	}
 	q.row, q.col, q.colOff, q.widths, q.measured, q.toEnd = widget.Cursor{}, 0, 0, nil, 0, false
 	q.running, q.started = true, time.Now()
 	if q.sess == nil {
@@ -271,7 +273,25 @@ func (m Model) start(q *queryTab, st sqltext.Stmt, text string) (Model, tea.Cmd)
 		}
 		return m, m.tick()
 	}
-	return m, tea.Batch(run(q.id, q.sess, text), m.tick())
+	return m, tea.Batch(m.runIn(q, text), m.tick())
+}
+
+// runIn runs text in q's session; with manual commit, a write begins a
+// transaction first when none is open.
+func (m Model) runIn(q *queryTab, text string) tea.Cmd {
+	info := sqltext.Classify(text, m.db.Dialect)
+	begin := m.set.ManualCommit && q.tx == db.TxNone && info.Writes &&
+		(db.Previewable(info) || m.db.Dialect != sqltext.MySQL) // MySQL commits DDL whatever
+	s, id := q.sess, q.id
+	if !begin {
+		return run(id, s, text)
+	}
+	return func() tea.Msg {
+		if err := s.Begin(context.Background()); err != nil {
+			return runMsg{id: id, err: err, tx: s.TxState(), txKnown: true}
+		}
+		return run(id, s, text)()
+	}
 }
 
 // lost opens a new session for q after its connection was lost (the
@@ -290,12 +310,26 @@ func (m Model) lost(q *queryTab) (Model, tea.Cmd) {
 func run(id int, s *db.Session, text string) tea.Cmd {
 	return func() tea.Msg {
 		r, err := s.Run(context.Background(), text)
-		return runMsg{id, r, err}
+		msg := runMsg{id: id, res: r, err: err}
+		// While rows stream the connection is busy; a query does not
+		// change the transaction anyway.
+		if err != nil || len(r.Columns) == 0 {
+			msg.tx, msg.txKnown = s.TxState(), true
+		}
+		return msg
 	}
 }
 
 func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case previewMsg:
+		return m.updatePreview(msg)
+	case profileMsg:
+		return m.updateProfile(msg)
+	case valuesMsg:
+		return m.updateValues(msg)
+	case txMsg:
+		return m.updateTx(msg)
 	case sessionMsg:
 		q := m.find(msg.id)
 		if q == nil {
@@ -314,7 +348,7 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if q.pending != "" {
 			text := q.pending
 			q.pending = ""
-			return m, run(q.id, q.sess, text)
+			return m, m.runIn(q, text)
 		}
 	case runMsg:
 		q := m.find(msg.id)
@@ -325,6 +359,9 @@ func (m Model) updateQuery(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		q.running = false
+		if msg.txKnown {
+			q.tx = msg.tx
+		}
 		entry := history.Entry{SQL: q.ran.Text, Ms: float64(time.Since(q.started)) / float64(time.Millisecond), Rows: -1}
 		if msg.err != nil {
 			q.err = msg.err
@@ -412,6 +449,9 @@ func (m Model) gridInner() int {
 func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	q := m.q()
 	k := msg.String()
+	if q.preview != nil {
+		return m.previewKey(msg)
+	}
 	switch k {
 	case "ctrl+t":
 		nq := m.newQuery("")
@@ -421,6 +461,14 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+w":
 		if len(m.queries) == 1 {
 			m.note = "the last tab stays open"
+			return m, nil
+		}
+		if q.tx != db.TxNone && !q.closing {
+			m.question = &question{msg: "This tab has a transaction open. Close it and roll the transaction back?", yes: func(m Model) (Model, tea.Cmd) {
+				m.q().closing = true
+				mm, cmd := m.queryKey(msg)
+				return mm.(Model), cmd
+			}}
 			return m, nil
 		}
 		if q.unapplied() {
@@ -441,6 +489,8 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+x", "alt+e", "f7":
 		return m.explainCurrent()
+	case "ctrl+q", "f8":
+		return m.formatCurrent()
 	case "ctrl+l", "alt+h":
 		return m.openHistory()
 	case "ctrl+s", "alt+s":
@@ -517,23 +567,23 @@ func (m Model) editorKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !q.ed.Typing() {
 			return m, nil
 		}
-		m.openCompletion(q, true)
-		return m, nil
+		return m, m.openCompletion(q, true)
 	}
 	_, bh := chrome.BodySize(m.w, m.h)
 	eh, _ := queryLayout(bh)
 	before := q.ed.Version()
 	q.ed.Key(msg, max(1, widget.CardBody(eh)-1))
 	q.errAt = -1
+	var cmd tea.Cmd
 	switch {
 	case !q.ed.Typing():
 		q.comp = nil
-	case q.ed.Version() != before && msg.Type == tea.KeyRunes:
-		m.openCompletion(q, false)
+	case q.ed.Version() != before && (msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace):
+		cmd = m.openCompletion(q, false)
 	case q.ed.Version() != before:
 		q.comp = nil
 	}
-	return m, nil
+	return m, cmd
 }
 
 // toggleVi turns vi keys on or off in every tab, and keeps the choice.
@@ -559,7 +609,19 @@ func (m Model) toggleVi() (tea.Model, tea.Cmd) {
 func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	q := m.q()
 	k := msg.String()
+	if q.profile != nil {
+		switch k {
+		case "ctrl+c":
+			q.profile.cancel()
+		case "esc", "p", "q":
+			q.profile.cancel()
+			q.profile = nil
+		}
+		return m, nil
+	}
 	switch k {
+	case "p":
+		return m.profileColumn(q)
 	case "esc", "i", "e", "a":
 		if q.detail && k == "esc" {
 			q.detail = false
@@ -572,6 +634,12 @@ func (m Model) gridKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.runCurrent()
 		}
 		return m.rerun(q)
+	case "C":
+		return m.endTx(q, true)
+	case "R":
+		return m.endTx(q, false)
+	case "T":
+		return m.toggleManualCommit()
 	}
 	if q.res == nil || len(q.res.Columns) == 0 {
 		return m, nil
@@ -823,4 +891,24 @@ func (q *queryTab) visibleCols(inner int) []visCol {
 		}
 	}
 	return out
+}
+
+// formatCurrent lays out the statement under the cursor; ctrl+z takes it
+// back.
+func (m Model) formatCurrent() (Model, tea.Cmd) {
+	q := m.q()
+	text := q.ed.Text()
+	st, ok := sqltext.At(text, q.ed.Offset(), m.db.Dialect)
+	if !ok {
+		m.note, m.noteErr = "nothing to format here", false
+		return m, nil
+	}
+	out := sqltext.Format(st.Text, m.db.Dialect)
+	if out == st.Text {
+		m.note, m.noteErr = "already formatted", false
+		return m, nil
+	}
+	q.ed.ReplaceRange(st.Start, st.End, out)
+	m.note, m.noteErr = "formatted: ctrl+z undoes it", false
+	return m, nil
 }

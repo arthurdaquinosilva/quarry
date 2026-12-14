@@ -112,6 +112,31 @@ It asks once when a statement destroys data or writes to production.
 .BR ctrl+x ", " alt+e " or " f7
 Explain the statement under the cursor, in the Plan view.
 .TP
+.B ctrl+p
+The command palette: type words of what to do (run, format, export,
+commit, compare…), and enter does it.
+Every command keeps its own key, which the palette shows.
+.TP
+.BR ctrl+q " or " f8
+Format the statement under the cursor: a clause a line, conditions
+under WHERE, subqueries indented, keywords in upper case.
+Only spacing and the case of keywords change;
+.B ctrl+z
+undoes it.
+.PP
+A statement with placeholders
+.RB ( :name ,
+.B $1
+on PostgreSQL,
+.B ?
+on MySQL and SQLite) asks for each value before it runs or is
+explained, offering the one last typed.
+Text is quoted; numbers,
+.BR null ,
+.BR true ,
+.B false
+and text already in single quotes go as they are.
+.TP
 .B ctrl+v
 Turn vi keys on or off in the editor, and remember it in
 .IR settings.toml :
@@ -129,6 +154,13 @@ still runs; redo is
 Complete: tables, a table's columns after its alias, and after
 .B JOIN
 whole clauses along foreign keys.
+In a string after
+.BR = ,
+.B <>
+or
+.BR "IN (" ,
+completion offers the column's values: PostgreSQL's enum labels, else
+the most common values.
 .TP
 .B ctrl+o
 The connections: pick another, add one
@@ -146,6 +178,21 @@ the session. quarry asks first.
 .B z
 In the Activity view: the biggest tables, with indexes, dead rows and
 the last vacuum; again for the sessions.
+.TP
+.B t
+In the Activity view: the statements that took most time in all, from
+.B pg_stat_statements
+or MySQL's
+.BR performance_schema ;
+.B e
+opens one in a tab,
+.B X
+resets the statistics.
+.TP
+.B p
+In a result: profile the selected column over the whole result, read
+again in a read-only transaction: nulls, distinct values, range, text
+lengths and the most common values.
 .TP
 .BR ctrl+l " or " alt+h
 History and saved queries: type to narrow,
@@ -197,6 +244,15 @@ writes the migration to a file,
 opens it in the editor.
 quarry never runs it on its own.
 .TP
+.BR C " and " R
+In the result: commit, roll back the tab's transaction.
+The editor card shows when one is open.
+.TP
+.B T
+Manual commit: begin a transaction before the first write, so nothing
+is kept until
+.BR C .
+.TP
 .BR c ", " N ", " D
 In the result of a SELECT from one table with a primary key: change
 the value, set it to NULL, delete the row.
@@ -224,8 +280,12 @@ Use the mono theme.
 .I ~/.config/quarry/settings.toml
 Preferences:
 .B editor
-("vi" or "default") and
-.B restore_tabs
+("vi" or "default"),
+.B restore_tabs ,
+.B preview_writes
+(run a write first in a transaction rolled back, to show what it does)
+and
+.B manual_commit
 (true or false).
 quarry writes it when they change in the app.
 .TP
@@ -251,6 +311,16 @@ The statements run, with strings masked in any that may carry a
 secret.
 .B XDG_STATE_HOME
 moves it.
+.TP
+.I ~/.local/state/quarry/tabs/
+Each connection's query tabs, put back when it opens again
+.RB ( restore_tabs
+in
+.IR settings.toml ),
+with strings masked as in the history.
+.TP
+.I ~/.local/state/quarry/crash-*.txt
+What happened when quarry crashed, to attach to an issue.
 .TP
 .I ~/.config/quarry/queries/
 Saved queries, one

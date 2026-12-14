@@ -149,6 +149,11 @@ func seqScan(n *Node) {
 	case kept > 0.2:
 		n.note(Info, "The filter kept %.0f%% of the rows. With that many matches an index would visit most pages anyway, in random order: reading the table in order is cheaper.", 100*kept)
 	default:
+		if cols := IndexColumns(n.Get("filter")); len(cols) > 0 && n.Relation != "" {
+			n.note(Tip, "Read %s rows to keep %s (%s). An index on the filter's columns would let it read only those: %s",
+				Rows(read*max(1, n.Loops)), Rows(n.Total()), pct(kept), CreateIndex(n.Relation, cols))
+			return
+		}
 		n.note(Tip, "Read %s rows to keep %s (%s). An index on the filter's columns would let it read only those: CREATE INDEX ON %s (…).",
 			Rows(read*max(1, n.Loops)), Rows(n.Total()), pct(kept), n.Relation)
 	}

@@ -70,6 +70,7 @@ func (m Model) list() []profile.Profile {
 // closeAll ends every session and the connection, keeping the editors'
 // text.
 func (m *Model) closeAll() {
+	m.keepTabs()
 	m.diff, m.comparing, m.er = nil, false, nil
 	for _, q := range m.queries {
 		q.close()
@@ -80,7 +81,8 @@ func (m *Model) closeAll() {
 	}
 	m.conn, m.db, m.cat = nil, nil, nil
 	m.schema.reset(nil)
-	m.plan, m.activity = planState{}, activityState{}
+	m.plan, m.activity, m.top = planState{}, activityState{}, topState{}
+	m.values = map[string][]string{}
 }
 
 // begin connects to p, first finding its password.
@@ -197,6 +199,7 @@ func (m Model) updateConn(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		m.state, m.conn, m.db, m.cat, m.picking = connected, msg.conn, msg.conn.DB, msg.cat, false
 		m.schema.reset(m.cat)
+		m.restoreTabs()
 		switch {
 		case msg.saveErr != nil:
 			m.note, m.noteErr = "connected, but the password could not be saved: "+msg.saveErr.Error(), true
