@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
 ### Added
 - Vi keys in the editor: `ctrl+v` turns them on and off, and quarry remembers it in `settings.toml`. Normal, insert,
   visual and visual-line modes; counts; `d c y > < gu gU g~` with motions (`w b e W B E 0 ^ $ gg G { } % f t F T ;
@@ -187,7 +189,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.3.0...v0.4.0
