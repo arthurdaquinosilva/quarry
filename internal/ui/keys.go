@@ -5,6 +5,8 @@ import "github.com/arthurdaquinosilva/tuikit/chrome"
 // The keys follow DataGrip's where a terminal allows (ctrl+space to
 // complete, the statement under the cursor runs) and readline's in the
 // editor; outside it, the family's: numbers switch views, ? helps, q quits.
+// Every alt key has a ctrl or function key too: macOS terminals send alt
+// only when told to treat Option as Meta.
 var helpGroups = []chrome.Group{
 	{Title: "Everywhere", Items: []chrome.Binding{
 		{Keys: "1 – 5  tab", Desc: "Query · Schema · Plan · Activity · Learn"},
@@ -17,13 +19,13 @@ var helpGroups = []chrome.Group{
 	{Title: "Editor", Items: []chrome.Binding{
 		{Keys: "ctrl+r  f5", Desc: "run the statement under the cursor (marked ▎)"},
 		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
-		{Keys: "alt+r  f6", Desc: "run the whole script, stopping at the first error"},
-		{Keys: "alt+e  f7", Desc: "explain the statement under the cursor, in the Plan view"},
-		{Keys: "alt+h", Desc: "history and saved queries: type to find, enter to the editor"},
-		{Keys: "alt+s", Desc: "save the statement under the cursor by name"},
+		{Keys: "ctrl+g  alt+r  f6", Desc: "run the whole script, stopping at the first error"},
+		{Keys: "ctrl+x  alt+e  f7", Desc: "explain the statement under the cursor, in the Plan view"},
+		{Keys: "ctrl+l  alt+h", Desc: "history and saved queries: type to find, enter to the editor"},
+		{Keys: "ctrl+s  alt+s", Desc: "save the statement under the cursor by name"},
 		{Keys: "ctrl+c", Desc: "cancel the running statement"},
 		{Keys: "esc", Desc: "leave the editor for the result; then 1 – 5 switch views"},
-		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too"},
+		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too (or esc, then 1 – 5)"},
 		{Keys: "ctrl+o", Desc: "the connections: switch, add (a), edit the file (e)"},
 		{Keys: "ctrl+t  ctrl+w", Desc: "new tab, close tab"},
 		{Keys: "alt+[  alt+]", Desc: "previous, next tab (also ctrl+pgup, ctrl+pgdn)"},
@@ -68,7 +70,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "R", Desc: "read the catalog again"},
 		{Keys: "x", Desc: "export the table to a file"},
 		{Keys: "r", Desc: "relations: the table, the tables it references and those referencing it, joined column to column; enter walks to one, x writes the schema's diagram (Mermaid or Graphviz)"},
-		{Keys: "=", Desc: "compare the schema with another connection's, and write the migration: s swaps sides, w writes it, e opens it in the editor"},
+		{Keys: "=", Desc: "compare the schema with another connection's, and write the migration: r renames a pair that looks alike, s swaps sides, w writes it, e opens it in the editor"},
 		{Keys: "i", Desc: "import a .csv .tsv .json .jsonl or .parquet file into the table, in one transaction"},
 	}},
 }

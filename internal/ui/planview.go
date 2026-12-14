@@ -220,7 +220,7 @@ func (m Model) planView(w, h int) (string, []string) {
 	case s.p == nil:
 		body := wrap(style.S.Subtle, "How the database runs a statement: the steps it takes, the rows each one returns, and where the time goes.")
 		body = append(body, "")
-		body = append(body, wrap(style.S.Muted, "In the Query view, put the cursor in a statement and press alt+e. A statement that only reads runs, as EXPLAIN ANALYZE, for real times and row counts; one that writes is only planned, so nothing changes.")...)
+		body = append(body, wrap(style.S.Muted, "In the Query view, put the cursor in a statement and press ctrl+x (or f7). A statement that only reads runs, as EXPLAIN ANALYZE, for real times and row counts; one that writes is only planned, so nothing changes.")...)
 		return widget.Card("Plan", "", body, w, h, true), hints
 	}
 	p := s.p

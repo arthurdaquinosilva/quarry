@@ -331,8 +331,8 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.hist = nil
 			return m, nil
 		}
-		if !strings.HasPrefix(k, "alt+") || k == "alt+h" {
-			if k == "alt+h" {
+		if !strings.HasPrefix(k, "alt+") || k == "alt+h" || k == "ctrl+l" {
+			if k == "alt+h" || k == "ctrl+l" {
 				m.hist = nil
 				return m, nil
 			}
