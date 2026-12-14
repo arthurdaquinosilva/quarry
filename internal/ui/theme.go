@@ -22,6 +22,7 @@ import (
 func colOK() lipgloss.Color   { return style.C.Green }
 func colWait() lipgloss.Color { return style.C.Yellow }
 func colBad() lipgloss.Color  { return style.C.Red }
+func colWarn() lipgloss.Color { return style.C.Orange }
 
 // cellStyle is the selected cell inside the selected row.
 func cellStyle() lipgloss.Style {

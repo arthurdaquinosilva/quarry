@@ -197,6 +197,15 @@ writes the migration to a file,
 opens it in the editor.
 quarry never runs it on its own.
 .TP
+.BR C " and " R
+In the result: commit, roll back the tab's transaction.
+The editor card shows when one is open.
+.TP
+.B T
+Manual commit: begin a transaction before the first write, so nothing
+is kept until
+.BR C .
+.TP
 .BR c ", " N ", " D
 In the result of a SELECT from one table with a primary key: change
 the value, set it to NULL, delete the row.
@@ -224,8 +233,12 @@ Use the mono theme.
 .I ~/.config/quarry/settings.toml
 Preferences:
 .B editor
-("vi" or "default") and
-.B restore_tabs
+("vi" or "default"),
+.B restore_tabs ,
+.B preview_writes
+(run a write first in a transaction rolled back, to show what it does)
+and
+.B manual_commit
 (true or false).
 quarry writes it when they change in the app.
 .TP

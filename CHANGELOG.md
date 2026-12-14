@@ -11,6 +11,14 @@ versions follow [Semantic Versioning](https://semver.org/).
   ,`) and text objects (`iw aw i" a" i' i( a( i[ i{ ip`); `x X s S r J p P ~ D C Y o O`; `/ ? n N * #`; `.` repeats
   the last change. A whole insert undoes as one step. The editor card shows the mode. `ctrl+r` still runs the
   statement under the cursor, so redo is `ctrl+y`.
+- Write preview: `ctrl+r` on an UPDATE, DELETE or INSERT runs it first in a transaction that is rolled back, and
+  shows what it would do: the rows it writes; on PostgreSQL, the rows written in other tables through cascades and
+  triggers; a sample of the rows, an UPDATE's as old → new; the locks it takes. `enter` runs it, `esc` drops it.
+  A write that fails, a foreign key refusing a delete, fails in the preview and writes nothing. On by default
+  (`preview_writes` in `settings.toml`).
+- Transactions: the editor card shows when the tab has a transaction open (or failed), `C` commits and `R` rolls
+  back from the result, and quarry asks before closing a tab or quitting with one open. `T` turns on manual commit:
+  a transaction begins before the first write, so nothing is kept until `C`.
 - `settings.toml` beside `connections.toml`, for quarry's own preferences.
 
 ### Fixed

@@ -49,6 +49,8 @@ var helpGroups = []chrome.Group{
 		{Keys: "enter", Desc: "the value in full"},
 		{Keys: "s", Desc: "sort by the column: ascending, descending, off"},
 		{Keys: "/", Desc: "filter with a WHERE condition"},
+		{Keys: "C  R", Desc: "commit, roll back the tab's transaction"},
+		{Keys: "T", Desc: "manual commit: begin a transaction before the first write"},
 		{Keys: "f", Desc: "freeze the columns up to this one"},
 		{Keys: "y", Desc: "copy the value"},
 		{Keys: "x", Desc: "export the rows, sorted and filtered as shown: .csv .tsv .json .jsonl .sql .md .parquet"},

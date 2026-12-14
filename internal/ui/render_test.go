@@ -196,6 +196,12 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["export"] = press(demoModel(t, 120, 30), "type:select * from customers;", "ctrl+r", "x")
 	states["history"] = press(hm, "type:select 1;", "ctrl+r", "e", "alt+h")
 	states["exec"] = press(base, "type:update products set stock = stock where id = 1;", "ctrl+r")
+	pm, _ := writableModel(t)
+	states["preview"] = press(pm, "type:update customers set name = upper(name) where id <= 3;", "ctrl+r")
+	pm2, _ := writableModel(t)
+	states["preview-delete"] = press(pm2, "type:delete from orders where id <= 3;", "ctrl+r")
+	vm := demoModel(t, 120, 40)
+	states["vi"] = press(vm, "ctrl+v", "i", "type:select id,\n  name from customers;", "esc", "k", "V", "j")
 	for _, theme := range style.Names() {
 		frametest.WithTheme(t, theme, termenv.TrueColor)
 		for _, sz := range frametest.Sizes {

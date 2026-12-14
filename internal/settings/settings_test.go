@@ -13,7 +13,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil || s != Defaults() {
 		t.Fatalf("missing file: %+v %v", s, err)
 	}
-	want := Settings{Vi: true, RestoreTabs: false}
+	want := Settings{Vi: true, RestoreTabs: false, PreviewWrites: false, ManualCommit: true}
 	if err := Save(path, want); err != nil {
 		t.Fatal(err)
 	}

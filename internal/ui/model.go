@@ -265,7 +265,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updatePlan(msg)
 	case activityMsg, activityTickMsg, signalMsg:
 		return m.updateActivity(msg)
-	case sessionMsg, runMsg, rowsMsg, cancelMsg:
+	case sessionMsg, runMsg, rowsMsg, cancelMsg, previewMsg, txMsg:
 		return m.updateQuery(msg)
 	case ddlMsg:
 		return m.updateSchema(msg)
@@ -506,6 +506,18 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	if n > 0 {
 		m.question = &question{msg: fmt.Sprintf("%s not applied. Quit and lose them?", plural(n, "change")), yes: func(m Model) (Model, tea.Cmd) {
+			return m, tea.Quit
+		}}
+		return m, nil
+	}
+	open := 0
+	for _, q := range m.queries {
+		if q.tx != db.TxNone {
+			open++
+		}
+	}
+	if open > 0 {
+		m.question = &question{msg: fmt.Sprintf("%s open. Quit and roll back?", plural(open, "transaction")), yes: func(m Model) (Model, tea.Cmd) {
 			return m, tea.Quit
 		}}
 		return m, nil
