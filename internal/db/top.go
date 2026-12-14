@@ -52,7 +52,7 @@ func (d *DB) pgTop(ctx context.Context) ([]TopQuery, string, error) {
 			ORDER BY 3 DESC LIMIT 100`
 	}
 	rows, err := d.pool.QueryContext(ctx, q("total_exec_time", "mean_exec_time"))
-	if err != nil { // before PostgreSQL 13
+	if err != nil && containsFold(err.Error(), "42703") { // before PostgreSQL 13 the columns had other names
 		rows, err = d.pool.QueryContext(ctx, q("total_time", "mean_time"))
 	}
 	if err != nil {
