@@ -31,6 +31,26 @@ type Snapshot struct {
 	Tables  []*Table
 	Views   []*View
 	Types   []*Type // PostgreSQL's enum types
+	// Sequences are PostgreSQL's, but for those behind identity columns.
+	Sequences []*Sequence
+	// Routines are functions and procedures, but for an extension's.
+	Routines []*Routine
+}
+
+// Sequence is a sequence's settings; where it has got to is data, and
+// is not compared.
+type Sequence struct {
+	Name    string
+	Def     string // AS bigint INCREMENT BY 1 MINVALUE 1 …
+	OwnedBy string // table.column, for a serial column's
+}
+
+// Routine is a function or procedure.
+type Routine struct {
+	Key  string // its name and argument types: a function may be overloaded
+	Kind string // FUNCTION or PROCEDURE
+	Drop string // what DROP FUNCTION or PROCEDURE takes: name(argument types), in want's schema
+	Def  string // the statement that creates it, CREATE OR REPLACE on PostgreSQL
 }
 
 // Type is an enum type and its values, in order.
@@ -50,7 +70,7 @@ type Table struct {
 	Columns     []Column
 	Constraints []Part // kind p (primary key), u (unique), c (check), f (foreign key)
 	Indexes     []Part // indexes that do not back a constraint
-	Triggers    []Part // SQLite's
+	Triggers    []Part // kind t: each its whole CREATE TRIGGER
 }
 
 // Column is a column. Def, when set, is its whole definition as the
@@ -134,6 +154,10 @@ const (
 	phaseDropViews = iota
 	// An enum made again converts columns by have's names: before renames.
 	phaseCreateTypes
+	// Sequences and functions come before the tables whose defaults use
+	// them.
+	phaseCreateSequences
+	phaseRoutines
 	// Renames come early: what follows names tables and columns as want does.
 	phaseRenames
 	phaseDropFKs
@@ -143,7 +167,10 @@ const (
 	phaseRebuild
 	phaseAddKeys
 	phaseAddFKs
+	phaseTriggers
 	phaseDropTables
+	phaseDropRoutines
+	phaseDropSequences
 	phaseDropTypes
 	phaseCreateViews
 	phaseComments
@@ -193,7 +220,10 @@ func DiffWith(want, have *Snapshot, o Options) ([]Change, error) {
 		g.sqlite()
 	default:
 		g.types()
+		g.sequences()
+		g.routines()
 		g.tables()
+		g.triggers()
 	}
 	g.views()
 	sort.SliceStable(g.out, func(i, j int) bool { return g.out[i].phase < g.out[j].phase })
@@ -204,6 +234,7 @@ type gen struct {
 	want, have *Snapshot
 	opts       Options
 	out        []Change
+	renamed    map[string]*Table // want's name to have's table, for tables renamed
 }
 
 func (g *gen) add(c Change) { g.out = append(g.out, c) }
@@ -260,6 +291,7 @@ func tablesByName(ts []*Table) map[string]*Table {
 func (g *gen) tables() {
 	want, have := tablesByName(g.want.Tables), tablesByName(g.have.Tables)
 	renamed, maybe := g.tableRenames(want, have)
+	g.renamed = renamed
 	var created []*Table
 	for _, n := range sortedKeys(want) {
 		if have[n] == nil && renamed[n] == nil {
@@ -1132,7 +1164,9 @@ func createBody(create string) string {
 }
 
 // Reschema rewrites the schema qualifier from as to in sql: "from".t and
-// from.t become to.t. Text in strings and comments is left alone.
+// from.t become to.t. Text in comments is left alone, and so is text in
+// strings, but for a name cast to regclass, as in
+// nextval('from.t_id_seq'::regclass).
 func Reschema(sql, from, to, dialect string) string {
 	if from == to || from == "" {
 		return sql
@@ -1144,6 +1178,16 @@ func Reschema(sql, from, to, dialect string) string {
 	toks := sqltext.Lex(sql, d)
 	var b strings.Builder
 	for i, t := range toks {
+		regclass := i+2 < len(toks) && toks[i+1].Text == "::" && toks[i+2].Is("regclass")
+		if t.Kind == sqltext.String && regclass && strings.HasPrefix(t.Text, "'") && strings.HasSuffix(t.Text, "'") && len(t.Text) >= 2 {
+			inner := t.Text[1 : len(t.Text)-1]
+			if !strings.Contains(inner, "'") && !strings.ContainsAny(inner, " \t\n") {
+				if r := Reschema(inner, from, to, dialect); r != inner && len(sqltext.Lex(inner, d)) == 3 {
+					b.WriteString("'" + r + "'")
+					continue
+				}
+			}
+		}
 		if (t.Kind == sqltext.Word || t.Kind == sqltext.Quoted) && i+1 < len(toks) && toks[i+1].Text == "." {
 			name := sqltext.Ident(t)
 			match := name == from
@@ -1371,4 +1415,126 @@ func typeRef(typ string) (schema, name string, array bool) {
 		return words[0], words[1], array
 	}
 	return "", "", false
+}
+
+// sequences compares PostgreSQL's sequences: created before the tables
+// whose defaults draw on them, settings changed in place, dropped after
+// the tables (a serial column's goes with its table).
+func (g *gen) sequences() {
+	want, have := map[string]*Sequence{}, map[string]*Sequence{}
+	for _, q := range g.want.Sequences {
+		want[q.Name] = q
+	}
+	for _, q := range g.have.Sequences {
+		have[q.Name] = q
+	}
+	for _, n := range sortedKeys(want) {
+		w, h := want[n], have[n]
+		switch {
+		case h == nil:
+			g.add(Change{Object: n, Text: "sequence added", SQL: []string{"CREATE SEQUENCE " + g.table(n) + " " + w.Def}, phase: phaseCreateSequences})
+		case w.Def != h.Def:
+			g.add(Change{Object: n, Text: "sequence changed", SQL: []string{"ALTER SEQUENCE " + g.table(n) + " " + w.Def}, phase: phaseCreateSequences})
+		}
+		if w.OwnedBy != "" && (h == nil || h.OwnedBy != w.OwnedBy) {
+			t, c, _ := strings.Cut(w.OwnedBy, ".")
+			g.add(Change{Object: n, Text: "sequence owned by " + w.OwnedBy, SQL: []string{"ALTER SEQUENCE " + g.table(n) + " OWNED BY " + g.table(t) + "." + g.ident(c)}, phase: phaseAddKeys})
+		}
+	}
+	for _, n := range sortedKeys(have) {
+		if want[n] == nil {
+			g.add(Change{Object: n, Text: "sequence dropped", Note: "where it had got to goes with it",
+				SQL: []string{"DROP SEQUENCE IF EXISTS " + g.table(n)}, phase: phaseDropSequences})
+		}
+	}
+}
+
+// routines compares functions and procedures by their definitions.
+func (g *gen) routines() {
+	want, have := map[string]*Routine{}, map[string]*Routine{}
+	for _, r := range g.want.Routines {
+		want[r.Key] = r
+	}
+	for _, r := range g.have.Routines {
+		have[r.Key] = r
+	}
+	kind := func(r *Routine) string { return strings.ToLower(r.Kind) }
+	create := func(r *Routine) []string {
+		def := g.moved(r.Def)
+		if g.pg() {
+			// A body may read tables the migration has not made yet.
+			return []string{"SET LOCAL check_function_bodies = off", def}
+		}
+		return []string{def}
+	}
+	drop := func(r *Routine, schema string) string {
+		if g.pg() {
+			return "DROP " + r.Kind + " " + g.ident(g.have.Schema) + "." + r.Drop
+		}
+		return "DROP " + r.Kind + " IF EXISTS " + r.Drop
+	}
+	for _, n := range sortedKeys(want) {
+		w, h := want[n], have[n]
+		switch {
+		case h == nil:
+			g.add(Change{Object: n, Text: kind(w) + " added", SQL: create(w), phase: phaseRoutines})
+		case !g.same(w.Def, h.Def):
+			ch := Change{Object: n, Text: kind(w) + " changed", phase: phaseRoutines}
+			if g.pg() {
+				ch.SQL = create(w)
+				ch.Note = "CREATE OR REPLACE cannot change what it returns: if that changed, drop it first"
+			} else {
+				ch.SQL = append([]string{drop(h, g.have.Schema)}, create(w)...)
+			}
+			g.add(ch)
+		}
+	}
+	for _, n := range sortedKeys(have) {
+		if want[n] == nil {
+			g.add(Change{Object: n, Text: kind(have[n]) + " dropped", Note: "fails while something still uses it",
+				SQL: []string{drop(have[n], g.have.Schema)}, phase: phaseDropRoutines})
+		}
+	}
+}
+
+// triggers compares each table's triggers, PostgreSQL's and MySQL's: a
+// changed one is dropped and created again, once its table and the
+// functions it runs are in place. A dropped table's go with it.
+func (g *gen) triggers() {
+	want, have := tablesByName(g.want.Tables), tablesByName(g.have.Tables)
+	for _, n := range sortedKeys(want) {
+		w := want[n]
+		hs := map[string]Part{}
+		if h := have[n]; h != nil {
+			hs = parts(h.Triggers)
+		} else if h := g.renamed[n]; h != nil {
+			hs = parts(h.Triggers) // a renamed table keeps its triggers
+		}
+		ws := parts(w.Triggers)
+		for _, tn := range sortedKeys(ws) {
+			wt := ws[tn]
+			ht, ok := hs[tn]
+			if ok && g.same(wt.Def, ht.Def) {
+				continue
+			}
+			text := "trigger " + tn + " added"
+			if ok {
+				text = "trigger " + tn + " changed: dropped, then created again"
+				g.add(Change{Object: n, Text: "trigger " + tn + " dropped to be created again", SQL: []string{g.dropTrigger(n, tn)}, phase: phaseDropKeys})
+			}
+			g.add(Change{Object: n, Text: text, SQL: []string{g.moved(wt.Def)}, phase: phaseTriggers})
+		}
+		for _, tn := range sortedKeys(hs) {
+			if _, ok := ws[tn]; !ok {
+				g.add(Change{Object: n, Text: "trigger " + tn + " dropped", SQL: []string{g.dropTrigger(n, tn)}, phase: phaseDropKeys})
+			}
+		}
+	}
+}
+
+func (g *gen) dropTrigger(table, name string) string {
+	if g.pg() {
+		return "DROP TRIGGER " + g.ident(name) + " ON " + g.table(table)
+	}
+	return "DROP TRIGGER IF EXISTS " + g.ident(name)
 }

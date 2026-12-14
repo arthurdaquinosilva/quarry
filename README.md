@@ -61,6 +61,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   where nothing is kept until you commit.
 - **Command palette** (`ctrl+p`): find any command by name.
 - **Completion of values**: `status = '` offers the column's values (enum labels, most common values).
+- **Schema map** (`m` in Schema): every table, laid out by its references.
 - **Column profile** (`p` in a result) and **Top queries** (`t` in Activity): what a column holds, and which
   statements cost the server most time.
 - **Formatting** (`ctrl+q`), **parameters** (`:name`, `$1`, `?` are asked for), and tabs that come back as you left
@@ -77,7 +78,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   ![a table's relations](docs/relations.svg)
 
 - **Compare** (`=` in the schema browser) the schema with another saved connection's: every table, column, key,
-  constraint, index, view and enum type that differs, what changing it does (locks, rewrites, data lost), and the
+  constraint, index, view, enum type, sequence, function, procedure and trigger that differs, what changing it does (locks, rewrites, data lost), and the
   migration that makes one like the other, ordered so it runs. A schema does not record renames: where a dropped
   column or table and an added one look alike, quarry says so, and `r` makes the pair a rename, which keeps the
   data. `s` swaps sides, `w` writes the migration to a file, `e` opens it in the editor. quarry never runs it on
@@ -92,6 +93,8 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
+
+With Homebrew, on macOS or Linux: `brew install arthurdaquinosilva/quarry/quarry` (the man page comes too).
 
 Release binaries for Linux and macOS (amd64, arm64) are on the
 [releases page](https://github.com/arthurdaquinosilva/quarry/releases), with `SHA256SUMS`. With Go 1.26 or newer:

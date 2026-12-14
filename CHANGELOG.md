@@ -5,6 +5,24 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
+### Added
+- Schema map: `m` in the Schema view shows every table of the schema in columns, each to the right of the tables it
+  references (a reference that closes a cycle is left out). The selected table's references and the tables
+  referencing it are marked, a card lists them, and `enter` opens its relations.
+- Schema diff compares sequences (their settings, not where they have got to), functions and procedures, and
+  triggers, on PostgreSQL and MySQL. Sequences and functions are created before the tables that use them, with
+  PostgreSQL's body checks off so a function may read a table made later; triggers come once their tables and
+  functions exist. What an extension or an identity column owns is left out.
+- A Homebrew tap: `brew install arthurdaquinosilva/quarry/quarry`, with the man page. `make tap` points it at a new
+  release.
+
+### Fixed
+- Schema diff: a serial column copied to another schema kept drawing on the first schema's sequence
+  (`nextval('dev.t_id_seq'::regclass)`); the name in a regclass cast now moves with the schema.
+- Plurals of "index" and words ending in s, x or ch ("4 indexs").
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
@@ -190,7 +208,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...v0.4.1

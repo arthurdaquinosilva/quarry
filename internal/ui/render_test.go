@@ -216,6 +216,7 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["preview-delete"] = press(pm2, "type:delete from orders where id <= 3;", "ctrl+r")
 	states["profile"] = press(demoModel(t, 120, 40), "type:select id, country from customers;", "ctrl+r", "l", "p")
 	states["top"] = press(demoModel(t, 120, 40), "esc", "4", "t")
+	states["map"] = press(toTable(t, press(demoModel(t, 120, 30), "esc", "2"), "orders"), "m")
 	states["palette"] = press(demoModel(t, 120, 40), "ctrl+p", "type:run")
 	vm := demoModel(t, 120, 40)
 	states["vi"] = press(vm, "ctrl+v", "i", "type:select id,\n  name from customers;", "esc", "k", "V", "j")

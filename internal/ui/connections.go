@@ -71,7 +71,7 @@ func (m Model) list() []profile.Profile {
 // text.
 func (m *Model) closeAll() {
 	m.keepTabs()
-	m.diff, m.comparing, m.er = nil, false, nil
+	m.diff, m.comparing, m.er, m.erMap = nil, false, nil, nil
 	for _, q := range m.queries {
 		q.close()
 		q.sess, q.res, q.err, q.running, q.pending, q.sessErr = nil, nil, nil, false, "", nil

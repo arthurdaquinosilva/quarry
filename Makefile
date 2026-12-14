@@ -6,7 +6,7 @@ FUZZTIME ?= 30s
 PREFIX  ?= /usr/local
 MANDIR  ?= $(PREFIX)/share/man/man1
 
-.PHONY: build run demo check test lint frames fuzz live live-down playground screenshots dist install
+.PHONY: tap build run demo check test lint frames fuzz live live-down playground screenshots dist install
 
 # Test servers for make live, in Docker (colima on macOS).
 PG_URL    ?= postgres://postgres:quarry-test@localhost:55432/postgres
@@ -33,6 +33,9 @@ lint: ## staticcheck, govulncheck and the man page
 	go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 	mandoc -T lint -W warning docs/quarry.1
+
+tap: ## point the Homebrew formula in ../homebrew-quarry at VERSION (after make dist and the release)
+	./scripts/tap.sh $(VERSION) ../homebrew-quarry
 
 dist: ## release binaries: static Linux and macOS, amd64 and arm64
 	rm -rf dist && mkdir -p dist

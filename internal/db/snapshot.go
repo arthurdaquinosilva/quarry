@@ -150,10 +150,68 @@ func (d *DB) pgSnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 		}, &name, &col, &def); err != nil {
 		return nil, err
 	}
+	if err := d.pgSnapshotMore(ctx, tx, schema, s, tables); err != nil {
+		return nil, err
+	}
 	for _, t := range s.Tables {
 		t.Create = pgCreate(schema, t)
 	}
 	return s, nil
+}
+
+// pgSnapshotMore reads the schema's sequences, functions, procedures and
+// triggers, leaving out what an identity column or an extension owns.
+func (d *DB) pgSnapshotMore(ctx context.Context, tx *sql.Tx, schema string, s *schemadiff.Snapshot, tables map[string]*schemadiff.Table) error {
+	var name, typ, owned, kind, drop, def string
+	var start, minv, maxv, inc, cache int64
+	var cycle bool
+	if err := each(ctx, tx, `
+		select c.relname, format_type(q.seqtypid, null), q.seqstart, q.seqmin, q.seqmax, q.seqincrement, q.seqcache, q.seqcycle,
+		       coalesce((select t.relname || '.' || a.attname from pg_depend d
+		                 join pg_class t on t.oid = d.refobjid
+		                 join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+		                 where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'a' limit 1), '')
+		from pg_sequence q join pg_class c on c.oid = q.seqrelid join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = $1
+		  and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype in ('i', 'e'))
+		order by 1`, []any{schema},
+		func() error {
+			def := fmt.Sprintf("AS %s INCREMENT BY %d MINVALUE %d MAXVALUE %d START WITH %d CACHE %d", typ, inc, minv, maxv, start, cache)
+			if cycle {
+				def += " CYCLE"
+			} else {
+				def += " NO CYCLE"
+			}
+			s.Sequences = append(s.Sequences, &schemadiff.Sequence{Name: name, Def: def, OwnedBy: owned})
+			return nil
+		}, &name, &typ, &start, &minv, &maxv, &inc, &cache, &cycle, &owned); err != nil {
+		return err
+	}
+	if err := each(ctx, tx, `
+		select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+		       case p.prokind when 'p' then 'PROCEDURE' else 'FUNCTION' end,
+		       quote_ident(p.proname) || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+		       pg_get_functiondef(p.oid)
+		from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+		where n.nspname = $1 and p.prokind in ('f', 'p')
+		  and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+		order by 1`, []any{schema},
+		func() error {
+			s.Routines = append(s.Routines, &schemadiff.Routine{Key: name, Kind: kind, Drop: drop, Def: strings.TrimSpace(def)})
+			return nil
+		}, &name, &kind, &drop, &def); err != nil {
+		return err
+	}
+	return each(ctx, tx, `
+		select c.relname, t.tgname, pg_get_triggerdef(t.oid)
+		from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = $1 and not t.tgisinternal order by 1, 2`, []any{schema},
+		func() error {
+			if t := tables[name]; t != nil {
+				t.Triggers = append(t.Triggers, schemadiff.Part{Name: typ, Kind: "t", Def: def})
+			}
+			return nil
+		}, &name, &typ, &def)
 }
 
 // pgCreate writes a table's CREATE TABLE: its columns, primary key,
@@ -211,7 +269,65 @@ func (d *DB) mySnapshot(ctx context.Context, schema string) (*schemadiff.Snapsho
 		}, &name, &def); err != nil {
 		return nil, err
 	}
+	if err := d.myTriggersRoutines(ctx, schema, s); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// definer is the account a MySQL routine or trigger was made by: it is
+// the server's, not the schema's, and is left out.
+var definer = regexp.MustCompile("(?i) DEFINER=(`[^`]*`|'[^']*'|[^ @]+)@(`[^`]*`|'[^']*'|[^ ]+)")
+
+func (d *DB) myTriggersRoutines(ctx context.Context, schema string, s *schemadiff.Snapshot) error {
+	byName := map[string]*schemadiff.Table{}
+	for _, t := range s.Tables {
+		byName[t.Name] = t
+	}
+	var name, table, timing, event, body string
+	if err := each(ctx, d.pool, `select trigger_name, event_object_table, action_timing, event_manipulation, action_statement
+		from information_schema.triggers where trigger_schema = ? order by event_object_table, action_order`, []any{schema},
+		func() error {
+			if t := byName[table]; t != nil {
+				q := func(n string) string { return schemadiff.Ident(n, "mysql") }
+				t.Triggers = append(t.Triggers, schemadiff.Part{Name: name, Kind: "t",
+					Def: "CREATE TRIGGER " + q(name) + " " + timing + " " + event + " ON " + q(table) + " FOR EACH ROW " + body})
+			}
+			return nil
+		}, &name, &table, &timing, &event, &body); err != nil {
+		return err
+	}
+	type routine struct{ name, kind string }
+	var rs []routine
+	if err := each(ctx, d.pool, `select routine_name, routine_type from information_schema.routines where routine_schema = ? order by 1`, []any{schema},
+		func() error { rs = append(rs, routine{name, timing}); return nil }, &name, &timing); err != nil {
+		return err
+	}
+	for _, r := range rs {
+		rows, err := d.pool.QueryContext(ctx, "SHOW CREATE "+r.kind+" "+QuoteIdent(sqltext.MySQL, schema)+"."+QuoteIdent(sqltext.MySQL, r.name))
+		if err != nil {
+			return fmt.Errorf("reading %s %s: %w", strings.ToLower(r.kind), r.name, d.scrub(err))
+		}
+		cols, _ := rows.Columns()
+		vals := make([]sql.NullString, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		var create string
+		if rows.Next() {
+			if err := rows.Scan(ptrs...); err == nil && len(vals) > 2 {
+				create = vals[2].String // Create Function, Create Procedure
+			}
+		}
+		rows.Close()
+		if create == "" {
+			return fmt.Errorf("the definition of %s %s cannot be read: the user needs SHOW_ROUTINE or SELECT on mysql.proc", strings.ToLower(r.kind), r.name)
+		}
+		s.Routines = append(s.Routines, &schemadiff.Routine{Key: r.name, Kind: r.kind, Drop: schemadiff.Ident(r.name, "mysql"),
+			Def: definer.ReplaceAllString(create, "")})
+	}
+	return nil
 }
 
 // myTable reads SHOW CREATE TABLE's lines: each column, key and

@@ -208,3 +208,109 @@ func TestLiveMySQLRenames(t *testing.T) {
 		}
 	}
 }
+
+func TestLivePostgresSequencesRoutinesTriggers(t *testing.T) {
+	url := os.Getenv("QUARRY_PG")
+	if url == "" {
+		t.Skip("QUARRY_PG not set")
+	}
+	d := openURL(t, url)
+	run(t, d, `drop schema if exists rt_want cascade`, `drop schema if exists rt_have cascade`,
+		`create schema rt_want`, `create schema rt_have`,
+		// want
+		`create sequence rt_want.invoice_no increment by 10 start with 1000`,
+		`create table rt_want.items (id serial primary key, name text not null, updated timestamptz)`,
+		`create table rt_want.audit (id bigint generated always as identity primary key, what text)`,
+		`create function rt_want.touch() returns trigger language plpgsql as $$ begin new.updated := now(); return new; end $$`,
+		`create function rt_want.log_it() returns trigger language plpgsql as $$ begin insert into audit (what) values (tg_op); return new; end $$`,
+		`create function rt_want.price(n integer, rate numeric default 1.2) returns numeric language sql immutable as $$ select n * rate $$`,
+		`create procedure rt_want.tidy() language plpgsql as $$ begin delete from audit where what is null; end $$`,
+		`create trigger items_touch before update on rt_want.items for each row execute function rt_want.touch()`,
+		`create trigger items_log after insert on rt_want.items for each row execute function rt_want.log_it()`,
+		// have
+		`create sequence rt_have.invoice_no increment by 1 start with 1000`,
+		`create sequence rt_have.old_counter`,
+		`create table rt_have.audit (id bigint generated always as identity primary key, what text)`,
+		`create function rt_have.price(n integer, rate numeric default 1.2) returns numeric language sql immutable as $$ select n * rate * 2 $$`,
+		`create function rt_have.gone() returns int language sql as $$ select 1 $$`,
+		`insert into rt_have.audit (what) values ('kept')`)
+	defer run(t, d, `drop schema rt_want cascade`, `drop schema rt_have cascade`)
+	changes := roundTrip(t, d, d, "rt_want", "rt_have", func(d *db.DB) {
+		var n int
+		d.Pool().QueryRow(`select count(*) from rt_have.audit where what = 'kept'`).Scan(&n)
+		if n != 1 {
+			t.Errorf("the audit row is gone")
+		}
+		// The triggers work: an insert logs, an update touches.
+		run(t, d, `set search_path = rt_have`, `insert into rt_have.items (name) values ('x')`, `update rt_have.items set name = 'y'`, `reset search_path`)
+		d.Pool().QueryRow(`select count(*) from rt_have.audit where what = 'INSERT'`).Scan(&n)
+		var touched bool
+		d.Pool().QueryRow(`select updated is not null from rt_have.items`).Scan(&touched)
+		if n != 1 || !touched {
+			t.Errorf("triggers: logged %d, touched %v", n, touched)
+		}
+		var def string
+		d.Pool().QueryRow(`select column_default from information_schema.columns where table_schema = 'rt_have' and table_name = 'items' and column_name = 'id'`).Scan(&def)
+		if !strings.Contains(def, "rt_have.items_id_seq") {
+			t.Errorf("the serial column draws on another schema's sequence: %s", def)
+		}
+		var price float64
+		d.Pool().QueryRow(`select rt_have.price(10)`).Scan(&price)
+		if price != 12 {
+			t.Errorf("price(10) = %v", price)
+		}
+	})
+	text := texts(changes)
+	for _, want := range []string{"sequence changed", "sequence dropped", "function added", "function changed", "function dropped", "procedure added", "trigger items_touch added"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("lacks %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "audit_id_seq") {
+		t.Errorf("an identity column's sequence was listed:\n%s", text)
+	}
+}
+
+func TestLiveMySQLRoutinesTriggers(t *testing.T) {
+	url := os.Getenv("QUARRY_MYSQL")
+	if url == "" {
+		t.Skip("QUARRY_MYSQL not set")
+	}
+	root := openURL(t, url)
+	run(t, root, "drop database if exists rtwant", "drop database if exists rthave", "create database rtwant", "create database rthave")
+	defer run(t, root, "drop database rtwant", "drop database rthave")
+	at := strings.LastIndex(url, "/")
+	want, have := openURL(t, url[:at]+"/rtwant"), openURL(t, url[:at]+"/rthave")
+	run(t, want,
+		"create table items (id int primary key, name varchar(20), updated datetime)",
+		"create table audit (id int auto_increment primary key, what varchar(20))",
+		"create function price(n int) returns decimal(10,2) deterministic return n * 1.2",
+		"create procedure tidy() begin delete from audit where what is null; end",
+		"create trigger items_touch before update on items for each row begin set new.updated = now(); end",
+		"create trigger items_log after insert on items for each row insert into audit (what) values ('insert')")
+	run(t, have,
+		"create table items (id int primary key, name varchar(20), updated datetime)",
+		"create table audit (id int auto_increment primary key, what varchar(20))",
+		"create function price(n int) returns decimal(10,2) deterministic return n * 2",
+		"create function gone() returns int deterministic return 1",
+		"create trigger items_log after insert on items for each row insert into audit (what) values ('old')",
+		"insert into items values (1, 'kept', null)")
+	changes := roundTrip(t, want, have, "rtwant", "rthave", func(d *db.DB) {
+		run(t, d, "insert into items values (2, 'new', null)", "update items set name = 'x' where id = 1")
+		var what string
+		var touched bool
+		var price float64
+		d.Pool().QueryRow("select what from audit order by id desc limit 1").Scan(&what)
+		d.Pool().QueryRow("select updated is not null from items where id = 1").Scan(&touched)
+		d.Pool().QueryRow("select price(10)").Scan(&price)
+		if what != "insert" || !touched || price != 12 {
+			t.Errorf("after the migration: logged %q, touched %v, price %v", what, touched, price)
+		}
+	})
+	text := texts(changes)
+	for _, w := range []string{"function changed", "function dropped", "procedure added", "trigger items_touch added", "trigger items_log changed"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("lacks %q in:\n%s", w, text)
+		}
+	}
+}
