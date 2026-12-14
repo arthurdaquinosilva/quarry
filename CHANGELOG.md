@@ -45,6 +45,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `settings.toml` beside `connections.toml`, for quarry's own preferences.
 
 ### Fixed
+- Characters that arrived together, as a paste without bracketed paste sends them, were read as one key when they
+  spelled a key's name: pasting `delete from …` lost the word `delete`, and `end` jumped to the line's end. In the
+  editor they are now text; elsewhere, single keys.
 - A password that could not be saved because the macOS keychain is locked, which it stays inside tmux or ssh where
   it cannot ask to be unlocked, said only "exit status 36". It now says so and what to run (`security
   unlock-keychain`), and `quarry doctor` finds it before connecting.

@@ -281,6 +281,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ddlMsg:
 		return m.updateSchema(msg)
 	case tea.KeyMsg:
+		if msg.Type == tea.KeyRunes && len(msg.Runes) > 1 && !msg.Paste {
+			return m.burst(msg)
+		}
 		return m.key(msg)
 	case tea.MouseMsg:
 		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft && (msg.Y == chrome.TabRow || msg.Y == chrome.TabRow+1) {
@@ -596,4 +599,38 @@ func newInput() textinput.Model {
 		in.Cursor.SetMode(cursor.CursorStatic)
 	}
 	return in
+}
+
+// burst handles several characters that arrived as one key message, as a
+// fast paste without bracketed paste, or typing over a slow link, sends
+// them. Whole, they could spell a key's name ("delete", "end"), so the
+// editor takes them as text and everything else as single keys.
+func (m Model) burst(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.typing() && m.prompt == nil && m.hist == nil && m.palette == nil && m.question == nil &&
+		m.tab == tabQuery && m.state == connected && !m.showsPicker() {
+		q := m.q()
+		if q.focus == focusEditor && q.ed.Typing() {
+			q.comp = nil
+			q.ed.Insert(string(msg.Runes))
+			q.errAt = -1
+			return m, nil
+		}
+	}
+	var cmds []tea.Cmd
+	var mm tea.Model = m
+	for _, r := range msg.Runes {
+		k := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}, Alt: msg.Alt}
+		switch r {
+		case '\r', '\n':
+			k = tea.KeyMsg{Type: tea.KeyEnter}
+		case '\t':
+			k = tea.KeyMsg{Type: tea.KeyTab}
+		case ' ':
+			k = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+		}
+		var cmd tea.Cmd
+		mm, cmd = mm.Update(k)
+		cmds = append(cmds, cmd)
+	}
+	return mm, tea.Batch(cmds...)
 }

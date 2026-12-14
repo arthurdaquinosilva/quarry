@@ -34,11 +34,25 @@ func keyMsg(k string) tea.KeyMsg {
 	if strings.HasPrefix(k, "alt+") && len(k) == 5 {
 		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k[4])}, Alt: true}
 	}
+	for name, t := range map[string]tea.KeyType{
+		"delete": tea.KeyDelete, "shift+tab": tea.KeyShiftTab, "ctrl+pgdown": tea.KeyCtrlPgDown, "ctrl+pgup": tea.KeyCtrlPgUp,
+		"ctrl+home": tea.KeyCtrlHome, "ctrl+end": tea.KeyCtrlEnd, "ctrl+left": tea.KeyCtrlLeft, "ctrl+right": tea.KeyCtrlRight,
+		"f1": tea.KeyF1, "f2": tea.KeyF2, "f3": tea.KeyF3, "f4": tea.KeyF4, "f5": tea.KeyF5, "f8": tea.KeyF8,
+		"ctrl+backspace": tea.KeyCtrlH, "ctrl+ ": tea.KeyCtrlAt, "ctrl+space": tea.KeyCtrlAt,
+	} {
+		named[name] = t
+	}
 	if t, ok := named[k]; ok {
 		if t == tea.KeySpace {
 			return tea.KeyMsg{Type: t, Runes: []rune{' '}}
 		}
 		return tea.KeyMsg{Type: t}
+	}
+	if c, ok := strings.CutPrefix(k, "ctrl+"); ok && len(c) == 1 && c[0] >= 'a' && c[0] <= 'z' {
+		return tea.KeyMsg{Type: tea.KeyCtrlA + tea.KeyType(c[0]-'a')}
+	}
+	if len([]rune(k)) > 1 {
+		panic("keyMsg: no key named " + k + "; type text with type:")
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 }
