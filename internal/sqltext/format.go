@@ -41,12 +41,11 @@ type ftok struct {
 // frame is a level of parentheses: a subquery's has clauses and is laid
 // out on lines of its own; a call's or a list's stays inline.
 type frame struct {
-	indent   int
-	sub      bool   // a subquery (or the statement itself)
-	clause   string // the clause the tokens are in: SELECT, WHERE…
-	between  bool   // a BETWEEN waits for its AND
-	commas   bool   // break the SELECT list after its commas
-	listFrom int    // the column the SELECT list starts at
+	indent  int
+	sub     bool   // a subquery (or the statement itself)
+	clause  string // the clause the tokens are in: SELECT, WHERE…
+	between bool   // a BETWEEN waits for its AND
+	commas  bool   // break the SELECT list after its commas
 }
 
 type formatter struct {
