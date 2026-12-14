@@ -284,5 +284,6 @@ insert into order_items select i.order_id, i.product_id, i.quantity, i.unit_pric
 from shop.order_items i join orders o on o.id = i.order_id;
 insert into coupons values ('WELCOME10', 10), ('BLACKFRIDAY', 30);
 
-analyze;
+-- Only shop_old: a plain ANALYZE would refresh shop.reviews too.
+analyze customers, categories, products, orders, order_items, coupons;
 reset search_path;
