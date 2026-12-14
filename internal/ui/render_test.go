@@ -29,7 +29,7 @@ func keyMsg(k string) tea.KeyMsg {
 		"left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "backspace": tea.KeyBackspace,
 		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
 		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace, "f6": tea.KeyF6, "f7": tea.KeyF7,
-		"ctrl+x": tea.KeyCtrlX, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
+		"ctrl+x": tea.KeyCtrlX, "ctrl+v": tea.KeyCtrlV, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
 	}
 	if strings.HasPrefix(k, "alt+") && len(k) == 5 {
 		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k[4])}, Alt: true}

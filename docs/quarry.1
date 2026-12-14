@@ -112,6 +112,19 @@ It asks once when a statement destroys data or writes to production.
 .BR ctrl+x ", " alt+e " or " f7
 Explain the statement under the cursor, in the Plan view.
 .TP
+.B ctrl+v
+Turn vi keys on or off in the editor, and remember it in
+.IR settings.toml :
+normal, insert and visual modes, counts, operators with motions and
+text objects,
+.B /
+search and
+.B .
+to repeat.
+.B ctrl+r
+still runs; redo is
+.BR ctrl+y .
+.TP
 .B ctrl+space
 Complete: tables, a table's columns after its alias, and after
 .B JOIN
@@ -207,6 +220,14 @@ string works too, but other users can read it in the process list.
 .B NO_COLOR
 Use the mono theme.
 .SH FILES
+.TP
+.I ~/.config/quarry/settings.toml
+Preferences:
+.B editor
+("vi" or "default") and
+.B restore_tabs
+(true or false).
+quarry writes it when they change in the app.
 .TP
 .I ~/.config/quarry/connections.toml
 Saved connections, one

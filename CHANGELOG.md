@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Vi keys in the editor: `ctrl+v` turns them on and off, and quarry remembers it in `settings.toml`. Normal, insert,
+  visual and visual-line modes; counts; `d c y > < gu gU g~` with motions (`w b e W B E 0 ^ $ gg G { } % f t F T ;
+  ,`) and text objects (`iw aw i" a" i' i( a( i[ i{ ip`); `x X s S r J p P ~ D C Y o O`; `/ ? n N * #`; `.` repeats
+  the last change. A whole insert undoes as one step. The editor card shows the mode. `ctrl+r` still runs the
+  statement under the cursor, so redo is `ctrl+y`.
+- `settings.toml` beside `connections.toml`, for quarry's own preferences.
+
 ### Fixed
 - A password that could not be saved because the macOS keychain is locked, which it stays inside tmux or ssh where
   it cannot ask to be unlocked, said only "exit status 36". It now says so and what to run (`security

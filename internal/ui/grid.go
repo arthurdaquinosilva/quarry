@@ -39,6 +39,19 @@ func (m Model) queryView(w, h int) (string, []string) {
 	if len(m.queries) > 1 {
 		info = style.S.Muted.Render(fmt.Sprintf("‹ %d of %d ›", m.qi+1, len(m.queries)))
 	}
+	if st := q.ed.ViStatus(); st != "" {
+		mode := style.S.Key.Render(safe.Line(st))
+		if q.ed.Mode() == editor.Insert {
+			mode = style.FG(style.C.Green).Render(st)
+		} else if q.ed.Mode() != editor.Normal {
+			mode = style.FG(style.C.Purple).Render(st)
+		}
+		if info != "" {
+			info = mode + style.S.Faint.Render("  ·  ") + info
+		} else {
+			info = mode
+		}
+	}
 	ed := widget.Card(q.name, info, lines, w, eh, q.focus == focusEditor)
 	grid := m.resultCard(q, w, gh)
 
@@ -46,6 +59,15 @@ func (m Model) queryView(w, h int) (string, []string) {
 	if q.focus == focusEditor {
 		hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("ctrl+g", "script"), chrome.Hint("ctrl+space", "complete"), chrome.Hint("ctrl+t", "new tab"),
 			chrome.Hint("ctrl+w", "close tab"), chrome.Hint("esc", "to the result")}
+		switch q.ed.Mode() {
+		case editor.Insert:
+			if q.ed.Vi() {
+				hints[len(hints)-1] = chrome.Hint("esc", "normal mode")
+			}
+		default:
+			hints = []string{chrome.Hint("ctrl+r", "run"), chrome.Hint("i", "insert"), chrome.Hint("v V", "select"), chrome.Hint("/", "search"),
+				chrome.Hint("u", "undo"), chrome.Hint("ctrl+v", "vi off"), chrome.Hint("esc", "to the result")}
+		}
 		if q.comp != nil {
 			accept := "tab"
 			if q.comp.chosen {

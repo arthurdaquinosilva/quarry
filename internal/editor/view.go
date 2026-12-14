@@ -38,10 +38,16 @@ const (
 	cComment
 	cPunct
 	cError
+	cSelect
 )
 
-func styles() [8]lipgloss.Style {
-	return [8]lipgloss.Style{
+func styles() [9]lipgloss.Style {
+	sel := lipgloss.NewStyle().Background(style.C.SelectBg).Foreground(style.C.Text)
+	if style.Mono() {
+		sel = lipgloss.NewStyle().Reverse(true)
+	}
+	return [9]lipgloss.Style{
+		cSelect:  sel,
 		cText:    style.S.Text,
 		cKeyword: style.FG(style.C.Purple).Bold(style.Mono()),
 		cString:  style.FG(style.C.Teal),
@@ -145,6 +151,7 @@ func (e *Editor) View(w, h int, o ViewOptions) []string {
 		markFrom, _ = e.LineCol(o.Mark.Start)
 		markTo, _ = e.LineCol(o.Mark.End)
 	}
+	selFrom, selTo, selOK := e.Selection()
 	numW := g - 3
 	out := make([]string, 0, h)
 	for i := e.top; i < e.top+h; i++ {
@@ -160,7 +167,14 @@ func (e *Editor) View(w, h int, o ViewOptions) []string {
 		if i >= markFrom && i <= markTo {
 			mark = " " + style.FG(style.C.Accent).Render("▎")
 		}
-		out = append(out, num+mark+" "+e.lineView(i, cls[i], st, tw, o.Focused))
+		sel := [2]int{-1, -1}
+		if selOK {
+			start := e.lineStart(i)
+			if a, b := max(selFrom, start), min(selTo, start+len(e.lines[i])+1); a < b {
+				sel = [2]int{a - start, b - start}
+			}
+		}
+		out = append(out, num+mark+" "+e.lineView(i, cls[i], st, tw, o.Focused, sel))
 	}
 	if len(e.lines) == 1 && len(e.lines[0]) == 0 && o.Placeholder != "" && h > 0 {
 		out[0] = layout.Fit(out[0], g+1) + style.S.Muted.Render(o.Placeholder)
@@ -169,7 +183,7 @@ func (e *Editor) View(w, h int, o ViewOptions) []string {
 }
 
 // lineView draws line i from column e.left, tw cells wide.
-func (e *Editor) lineView(i int, cls []class, st [8]lipgloss.Style, tw int, focused bool) string {
+func (e *Editor) lineView(i int, cls []class, st [9]lipgloss.Style, tw int, focused bool, sel [2]int) string {
 	l := e.lines[i]
 	var b strings.Builder
 	x := 0 // display column
@@ -204,6 +218,9 @@ func (e *Editor) lineView(i int, cls []class, st [8]lipgloss.Style, tw int, focu
 			if j < len(cls) {
 				c = cls[j]
 			}
+			if j >= sel[0] && j < sel[1] {
+				c = cSelect
+			}
 			if c != runClass {
 				flush()
 				runClass = c
@@ -213,6 +230,10 @@ func (e *Editor) lineView(i int, cls []class, st [8]lipgloss.Style, tw int, focu
 		x += rw
 	}
 	flush()
+	if sel[1] > len(l) && x-e.left < tw && !(focused && i == e.row && e.col >= len(l)) {
+		b.WriteString(st[cSelect].Render(" ")) // the selected newline
+		x++
+	}
 	if focused && i == e.row && !cursorDrawn && x-e.left < tw {
 		b.WriteString(strings.Repeat(" ", max(0, runewidth.StringWidth(string(l[:min(e.col, len(l))]))-x)))
 		b.WriteString(cursor().Render(" "))
