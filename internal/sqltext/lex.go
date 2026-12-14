@@ -117,7 +117,9 @@ func next(s string, d Dialect) (Kind, int) {
 			n++
 		}
 		return Param, n
-	case (c == ':' || c == '@') && len(s) > 1 && isWordStart(s[1:]) && !(c == ':' && strings.HasPrefix(s, "::")):
+	case c == ':' && strings.HasPrefix(s, "::"):
+		return Punct, 2 // a cast: the name after it is a type, not a :name
+	case (c == ':' || c == '@') && len(s) > 1 && isWordStart(s[1:]):
 		return Param, 1 + wordLen(s[1:])
 	case c >= '0' && c <= '9' || (c == '.' && len(s) > 1 && s[1] >= '0' && s[1] <= '9'):
 		return Number, number(s)

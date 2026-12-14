@@ -192,8 +192,13 @@ func list(s string) []string {
 	return parts
 }
 
+// querier is a pool, a connection or a transaction.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 // each runs q and calls f for every row, scanning into dest.
-func each(ctx context.Context, db *sql.DB, q string, args []any, f func() error, dest ...any) error {
+func each(ctx context.Context, db querier, q string, args []any, f func() error, dest ...any) error {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return err
