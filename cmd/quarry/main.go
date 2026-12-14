@@ -5,7 +5,9 @@ package main
 import (
 	"errors"
 	_ "github.com/arthurdaquinosilva/tuikit/termsetup" // first: see its doc
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 
 	"context"
 	"flag"
@@ -159,7 +161,16 @@ func main() {
 		model = model.WithNote(setErr.Error(), true)
 	}
 	var report string
-	m, err := tea.NewProgram(guarded{model, &report}, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	prog := tea.NewProgram(guarded{model, &report}, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	// A closed terminal window or a kill ends quarry as q would, so the
+	// tabs are kept and the database let go.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGHUP, syscall.SIGTERM)
+	go func() {
+		<-sig
+		prog.Quit()
+	}()
+	m, err := prog.Run()
 	if fm, ok := m.(guarded); ok && !errors.Is(err, tea.ErrProgramPanic) {
 		fm.Close()
 	}

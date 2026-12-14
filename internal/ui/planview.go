@@ -29,6 +29,7 @@ type planState struct {
 	started time.Time
 	err     error
 	cur     widget.Cursor
+	before  *plan.Plan // the same statement's plan last time, to compare
 }
 
 type planMsg struct {
@@ -64,7 +65,13 @@ func (m Model) explain(q *queryTab, stmt string) (Model, tea.Cmd) {
 		q.res = nil
 	}
 	m.tab = tabPlan
-	m.plan = planState{stmt: stmt, tab: q.id, running: true, started: time.Now()}
+	var before *plan.Plan
+	if old := m.plan; old.p != nil && old.p.Analyzed && sameStmt(old.stmt, stmt) {
+		before = old.p
+	} else if old.before != nil && sameStmt(old.stmt, stmt) {
+		before = old.before
+	}
+	m.plan = planState{stmt: stmt, tab: q.id, running: true, started: time.Now(), before: before}
 	q.running, q.started, q.script = true, time.Now(), nil
 	q.ran, q.err = sqltext.Stmt{Start: -1, End: -1, Text: stmt}, nil
 	s, id := q.sess, q.id
@@ -86,6 +93,11 @@ func (m Model) updatePlan(msg planMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.plan.running, m.plan.p, m.plan.err = false, msg.p, msg.err
+	if msg.p != nil && m.plan.before != nil {
+		if c := plan.Compare(m.plan.before, msg.p); c != "" {
+			msg.p.Notes = append([]plan.Note{{Level: plan.Info, Text: c}}, msg.p.Notes...)
+		}
+	}
 	m.plan.cur = widget.Cursor{}
 	if msg.p != nil {
 		m.plan.prefix = treePrefix(msg.p)
@@ -428,4 +440,9 @@ func (m Model) stepCard(p *plan.Plan, n *plan.Node, w, h int) string {
 		}
 	}
 	return widget.Card("Step", "", body, w, h, false)
+}
+
+// sameStmt says whether a and b are one statement, spacing aside.
+func sameStmt(a, b string) bool {
+	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
 }

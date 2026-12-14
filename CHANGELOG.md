@@ -28,6 +28,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   put back when it opens again (`restore_tabs`). Strings are masked in a statement that may carry a secret.
 - A crash writes what happened to `~/.local/state/quarry/crash-*.txt`, keeps the tabs, and says where the report is;
   the terminal is put back as it was.
+- Command palette: `ctrl+p`, then words of what to do; it shows each command's own key too.
+- The plan's index advice names the columns, equality before range: `CREATE INDEX ON orders (status, total);`, and
+  gives up on an OR, which one index does not serve. Explaining the same statement again compares the two runs:
+  "Last time 30.2 ms, now 7.31 ms: 4.1× faster. orders: Seq Scan → Bitmap Heap Scan."
+- Closing the terminal window (SIGHUP) or a kill (SIGTERM) ends quarry as `q` does, so the tabs are kept.
 - `settings.toml` beside `connections.toml`, for quarry's own preferences.
 
 ### Fixed

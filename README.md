@@ -59,6 +59,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   shows what it would do (rows written, cascades and triggers, old → new values, locks), then `enter` runs it.
 - **Transactions**: the tab shows an open transaction, `C` commits and `R` rolls back; `T` switches to manual commit,
   where nothing is kept until you commit.
+- **Command palette** (`ctrl+p`): find any command by name.
 - **Formatting** (`ctrl+q`), **parameters** (`:name`, `$1`, `?` are asked for), and tabs that come back as you left
   them.
 - **Vi keys** (`ctrl+v`, remembered): normal, insert and visual modes, counts, operators with motions and text

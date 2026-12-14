@@ -13,6 +13,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "↑↓ j k", Desc: "select; scroll"},
 		{Keys: "pgup pgdn  , .", Desc: "a page up or down"},
 		{Keys: "home end  < >", Desc: "first, last"},
+		{Keys: "ctrl+p", Desc: "find any command by name and do it"},
 		{Keys: "?", Desc: "toggle this help"},
 		{Keys: "q  ctrl+c", Desc: "quit (ctrl+c first cancels a running statement)"},
 	}},

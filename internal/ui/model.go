@@ -137,6 +137,7 @@ type Model struct {
 
 	question *question
 	prompt   *prompt
+	palette  *paletteState
 	note     string
 	noteErr  bool
 }
@@ -348,6 +349,12 @@ func (m Model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.histKey(msg)
 		}
 	}
+	if m.palette != nil {
+		return m.paletteKey(msg)
+	}
+	if k == "ctrl+p" && m.question == nil && !(m.tab == tabQuery && m.q().comp != nil) {
+		return m.openPalette()
+	}
 	if m.help {
 		switch k {
 		case "?", "esc", "h", "q":
@@ -465,6 +472,8 @@ func (m Model) View() string {
 	hints := []string{chrome.Hint("tab", "next view"), chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	var body string
 	switch {
+	case m.palette != nil:
+		body, hints = m.paletteView(bw, bh)
 	case m.help:
 		body = chrome.HelpScrolled(style.S.Muted.Render("quarry "+m.opts.Version), helpGroups, helpNote, bw, bh, m.helpOff)
 		hints = []string{chrome.Hint("↑↓", "scroll"), chrome.Hint("esc", "close")}

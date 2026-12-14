@@ -29,7 +29,7 @@ func keyMsg(k string) tea.KeyMsg {
 		"left": tea.KeyLeft, "right": tea.KeyRight, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp, "backspace": tea.KeyBackspace,
 		"ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+c": tea.KeyCtrlC, "ctrl+@": tea.KeyCtrlAt, "ctrl+o": tea.KeyCtrlO, "ctrl+u": tea.KeyCtrlU,
 		"home": tea.KeyHome, "end": tea.KeyEnd, "space": tea.KeySpace, "f6": tea.KeyF6, "f7": tea.KeyF7,
-		"ctrl+x": tea.KeyCtrlX, "ctrl+v": tea.KeyCtrlV, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
+		"ctrl+x": tea.KeyCtrlX, "ctrl+p": tea.KeyCtrlP, "ctrl+q": tea.KeyCtrlQ, "ctrl+v": tea.KeyCtrlV, "ctrl+g": tea.KeyCtrlG, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
 	}
 	if strings.HasPrefix(k, "alt+") && len(k) == 5 {
 		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{rune(k[4])}, Alt: true}
@@ -200,6 +200,7 @@ func TestFramesFitTerminal(t *testing.T) {
 	states["preview"] = press(pm, "type:update customers set name = upper(name) where id <= 3;", "ctrl+r")
 	pm2, _ := writableModel(t)
 	states["preview-delete"] = press(pm2, "type:delete from orders where id <= 3;", "ctrl+r")
+	states["palette"] = press(demoModel(t, 120, 40), "ctrl+p", "type:run")
 	vm := demoModel(t, 120, 40)
 	states["vi"] = press(vm, "ctrl+v", "i", "type:select id,\n  name from customers;", "esc", "k", "V", "j")
 	for _, theme := range style.Names() {
