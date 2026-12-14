@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 ### Added
 - Schema map: `m` in the Schema view shows every table of the schema in columns, each to the right of the tables it
   references (a reference that closes a cycle is left out). The selected table's references and the tables
@@ -206,7 +208,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.0...v0.4.1
