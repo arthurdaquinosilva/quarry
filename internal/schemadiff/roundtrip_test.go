@@ -148,6 +148,8 @@ func TestReschema(t *testing.T) {
 		{`CREATE INDEX i ON dev.orders USING btree (a)`, `CREATE INDEX i ON prod.orders USING btree (a)`},
 		{`REFERENCES "dev".t(id)`, `REFERENCES prod.t(id)`},
 		{`select 'dev.x', dev_two.t from dev.t -- dev.t`, `select 'dev.x', dev_two.t from prod.t -- dev.t`},
+		{`nextval('dev.t_id_seq'::regclass)`, `nextval('prod.t_id_seq'::regclass)`},
+		{`nextval('other.t_id_seq'::regclass)`, `nextval('other.t_id_seq'::regclass)`},
 	} {
 		if got := schemadiff.Reschema(c.in, "dev", "prod", "postgres"); got != c.want {
 			t.Errorf("%s\n got %s", c.in, got)

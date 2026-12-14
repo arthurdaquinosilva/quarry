@@ -78,7 +78,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   ![a table's relations](docs/relations.svg)
 
 - **Compare** (`=` in the schema browser) the schema with another saved connection's: every table, column, key,
-  constraint, index, view and enum type that differs, what changing it does (locks, rewrites, data lost), and the
+  constraint, index, view, enum type, sequence, function, procedure and trigger that differs, what changing it does (locks, rewrites, data lost), and the
   migration that makes one like the other, ordered so it runs. A schema does not record renames: where a dropped
   column or table and an added one look alike, quarry says so, and `r` makes the pair a rename, which keeps the
   data. `s` swaps sides, `w` writes the migration to a file, `e` opens it in the editor. quarry never runs it on
