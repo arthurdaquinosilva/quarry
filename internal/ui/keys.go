@@ -84,6 +84,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "/", Desc: "find tables by name"},
 		{Keys: "R", Desc: "read the catalog again"},
 		{Keys: "x", Desc: "export the table to a file"},
+		{Keys: "m", Desc: "schema map: every table, right of the tables it references; enter opens one's relations"},
 		{Keys: "r", Desc: "relations: the table, the tables it references and those referencing it, joined column to column; enter walks to one, x writes the schema's diagram (Mermaid or Graphviz)"},
 		{Keys: "=", Desc: "compare the schema with another connection's, and write the migration: r renames a pair that looks alike, s swaps sides, w writes it, e opens it in the editor"},
 		{Keys: "i", Desc: "import a .csv .tsv .json .jsonl or .parquet file into the table, in one transaction"},

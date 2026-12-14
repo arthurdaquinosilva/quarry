@@ -43,6 +43,7 @@ var commands = []command{
 	{"Schema browser", "2", tabSchema, false, ""},
 	{"Compare schemas with another connection", "=", tabSchema, false, "="},
 	{"Relations of the table (ER diagram)", "r", tabSchema, false, "r"},
+	{"Schema map: every table by its references", "m", tabSchema, false, "m"},
 	{"Read the catalog again", "R", tabSchema, false, "R"},
 	{"Plan view", "3", tabPlan, false, ""},
 	{"Activity: sessions, locks, sizes", "4", tabActivity, false, ""},

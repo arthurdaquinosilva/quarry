@@ -61,6 +61,7 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   where nothing is kept until you commit.
 - **Command palette** (`ctrl+p`): find any command by name.
 - **Completion of values**: `status = '` offers the column's values (enum labels, most common values).
+- **Schema map** (`m` in Schema): every table, laid out by its references.
 - **Column profile** (`p` in a result) and **Top queries** (`t` in Activity): what a column holds, and which
   statements cost the server most time.
 - **Formatting** (`ctrl+q`), **parameters** (`:name`, `$1`, `?` are asked for), and tabs that come back as you left
@@ -92,6 +93,8 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
 Values from a database are hostile text: quarry shows control characters as `␛`, `␇`, `↵` rather than letting a
 value retitle your terminal (the demo's customer 1337 tries).
+
+With Homebrew, on macOS or Linux: `brew install arthurdaquinosilva/quarry/quarry` (the man page comes too).
 
 Release binaries for Linux and macOS (amd64, arm64) are on the
 [releases page](https://github.com/arthurdaquinosilva/quarry/releases), with `SHA256SUMS`. With Go 1.26 or newer:

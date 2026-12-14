@@ -140,6 +140,7 @@ type Model struct {
 	palette  *paletteState
 	top      topState
 	values   map[string][]string // each column's values, read once to complete strings
+	erMap    *mapState           // the whole schema's tables by their references
 	note     string
 	noteErr  bool
 }
@@ -238,6 +239,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.diff != nil && !m.diff.loading {
 				m.diff = nil // the schema changed: the comparison is out of date
 			}
+			m.erMap = nil // drawn from the old catalog
 			if m.er != nil {
 				if t := m.cat.Table(m.er.center.Schema, m.er.center.Name); t != nil {
 					m.er = &erState{center: t}
@@ -499,6 +501,8 @@ func (m Model) View() string {
 		body, hints = m.queryView(bw, bh)
 	case m.tab == tabSchema && m.diff != nil:
 		body, hints = m.diffView(bw, bh)
+	case m.tab == tabSchema && m.erMap != nil:
+		body, hints = m.mapView(bw, bh)
 	case m.tab == tabSchema && m.er != nil:
 		body, hints = m.erView(bw, bh)
 	case m.tab == tabSchema:

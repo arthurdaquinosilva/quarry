@@ -228,6 +228,16 @@ writes the schema's diagram to a file named
 .I .dot
 (Graphviz).
 .TP
+.B m
+In the Schema view: the schema map, every table in columns, each to
+the right of the tables it references.
+The selected table's references are marked
+.BR ◂ ,
+the tables referencing it
+.BR ▸ ;
+.B enter
+opens its relations.
+.TP
 .B =
 In the Schema view: compare the schema with another saved
 connection's and show the migration that makes one like the other,

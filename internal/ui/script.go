@@ -323,5 +323,11 @@ func plural64(n int64, noun string) string {
 	if n == 1 {
 		return "1 " + noun
 	}
+	switch {
+	case noun == "index":
+		return count(n) + " indexes"
+	case strings.HasSuffix(noun, "s") || strings.HasSuffix(noun, "x") || strings.HasSuffix(noun, "ch"):
+		return count(n) + " " + noun + "es"
+	}
 	return count(n) + " " + noun + "s"
 }

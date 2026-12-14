@@ -5,6 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Schema map: `m` in the Schema view shows every table of the schema in columns, each to the right of the tables it
+  references (a reference that closes a cycle is left out). The selected table's references and the tables
+  referencing it are marked, a card lists them, and `enter` opens its relations.
+- A Homebrew tap: `brew install arthurdaquinosilva/quarry/quarry`, with the man page. `make tap` points it at a new
+  release.
+
+### Fixed
+- Plurals of "index" and words ending in s, x or ch ("4 indexs").
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

@@ -114,6 +114,9 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.diff != nil {
 		return m.diffKey(msg)
 	}
+	if m.erMap != nil {
+		return m.mapKey(msg)
+	}
 	if m.er != nil {
 		return m.erKey(msg)
 	}
@@ -130,6 +133,8 @@ func (m Model) schemaKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.reloadCatalog()
 	case "=":
 		return m.pickToCompare()
+	case "m":
+		return m.openMap()
 	case "r":
 		if it.table != nil && !it.table.IsView() {
 			return m.openER(it.table)
