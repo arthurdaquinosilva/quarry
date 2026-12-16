@@ -64,6 +64,7 @@ flags:
 func main() {
 	fs := flag.NewFlagSet("quarry", flag.ExitOnError)
 	theme := fs.String("theme", "", "colour `theme`: "+strings.Join(style.Names(), ", ")+" (default dark; mono under NO_COLOR)")
+	cards := fs.String("cards", "", "card `style`: bordered, or filled (a background instead of a border)")
 	readOnly := fs.Bool("read-only", false, "refuse every statement that writes, and ask the server to refuse them too")
 	env := fs.String("env", "", "the connection's `environment`: production, staging, development or local; production asks before every write")
 	ssh := fs.String("ssh", "", "reach the database through an SSH tunnel to `user@host[:port]`")
@@ -82,6 +83,9 @@ func main() {
 	if *showVersion {
 		fmt.Println("quarry", version)
 		return
+	}
+	if err := style.SetCards(*cards); err != nil {
+		fail(2, err)
 	}
 	if err := style.Configure(*theme); err != nil {
 		fail(2, err)

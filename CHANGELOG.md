@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
+### Added
+- `--cards filled` draws each card on a background barely off the terminal's, instead of a border, as in the sibling
+  tools. Bordered stays the default.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added

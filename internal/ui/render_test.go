@@ -163,6 +163,15 @@ func frame(m tea.Model) string { return ansi.Strip(m.View()) }
 
 // Every view must fill every terminal size exactly, in every theme.
 func TestFramesFitTerminal(t *testing.T) {
+	for _, cards := range style.CardStyles() {
+		t.Run(cards, func(t *testing.T) {
+			frametest.WithCards(t, cards)
+			testFramesFitTerminal(t)
+		})
+	}
+}
+
+func testFramesFitTerminal(t *testing.T) {
 	failing := func(context.Context, profile.Profile, string) (*connect.Conn, error) {
 		return nil, fmt.Errorf("db.internal:5432: connection refused")
 	}
