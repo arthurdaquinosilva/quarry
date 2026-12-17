@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-17
+
 ### Fixed
 - `connections.toml` refuses a connection whose name is only spaces or tabs, and keeps a tab inside a name when it is
   written back.
@@ -282,7 +284,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.2...v0.10.0
