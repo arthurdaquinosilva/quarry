@@ -78,6 +78,7 @@ type Report struct {
 	Write    string  // INSERT, UPDATE… when it writes
 	Findings []Finding
 	Caveats  []string // what the report cannot be sure of
+	Small    bool     // every table read is small: judged by the indexes, not the sizes
 	Plan     *plan.Plan
 }
 
@@ -662,6 +663,9 @@ func (j *judge) allOf(a *access) string {
 	if a.rows < 0 {
 		return "Reads all of " + j.name(a)
 	}
+	if a.rows == 0 {
+		return fmt.Sprintf("Reads all of %s, which is empty now", j.name(a))
+	}
 	return fmt.Sprintf("Reads all %s %s of %s", about(a.rows), rowsWord(a.rows), j.name(a))
 }
 
@@ -731,7 +735,7 @@ func (j *judge) access(a *access) {
 	}
 	f.Growth = wholeSize
 	f.Title = j.allOf(a)
-	if keeps >= 0 {
+	if keeps >= 0 && keeps <= a.rows && a.rows > 0 {
 		f.Title += fmt.Sprintf(" to keep about %s", about(keeps))
 	}
 	if stops && a.read < a.rows {
@@ -741,7 +745,7 @@ func (j *judge) access(a *access) {
 	}
 	if alt != "" {
 		switch {
-		case kept >= 0 && kept < 0.1 && a.rows < warnRows:
+		case kept >= 0 && kept < 0.1 && a.rows < warnRows, a.rows < 100: // a share of so few rows says nothing
 			f.Level, f.Growth = Good, matches
 			f.Title = fmt.Sprintf("Reads all of %s while it is small; %s can take over", name, alt)
 			f.Text = append(f.Text, fmt.Sprintf("The table has %s rows, so reading it whole is cheaper than walking an index. %s fits the condition, and the planner can switch to it as the table grows.", about(a.rows), alt))
@@ -757,6 +761,8 @@ func (j *judge) access(a *access) {
 	if j.minor(a) {
 		f.Level = Info
 		f.Text = append(f.Text, "The table is small beside the others this reads: harmless unless it grows.")
+	} else if a.rows == 0 {
+		f.Text = append(f.Text, "No index serves the condition: every row the table gains is read on every call.")
 	} else if a.rows >= 0 && a.rows < warnRows {
 		f.Text = append(f.Text, fmt.Sprintf("Quick at %s rows, but no index serves the condition: every row the table gains is read on every call.", about(a.rows)))
 	} else {
@@ -1475,6 +1481,7 @@ func (j *judge) caveats() {
 		}
 	}
 	if big != nil && big.rows >= 0 && big.rows < smallTable {
+		j.rep.Small = true
 		j.rep.Caveats = append(j.rep.Caveats, fmt.Sprintf("The tables here are small (%s, the biggest read, has %s %s), so this judges what the indexes can serve, not today's speed. Check it against a database of production's size too.",
 			j.name(big), about(big.rows), rowsWord(big.rows)))
 	}
@@ -1505,12 +1512,40 @@ func (j *judge) guessed() bool {
 	return false
 }
 
+// keyMissed says whether MySQL ended its plan at a unique key no row has.
+func (j *judge) keyMissed() bool {
+	found := false
+	var walk func(n *plan.Node)
+	walk = func(n *plan.Node) {
+		found = found || strings.Contains(strings.ToLower(fmt.Sprint(n.Op, n.On, n.Details)), "no matching row in const table")
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	for _, p := range []*plan.Plan{j.f.Plan, j.f.Alt} {
+		if j.d == sqltext.MySQL && p != nil && p.Root != nil {
+			walk(p.Root)
+		}
+	}
+	return found
+}
+
 func (j *judge) finish() {
 	r := j.rep
 	if len(j.acc) == 0 && len(j.refs) > 0 && j.d != sqltext.Postgres && r.Write != "INSERT" && r.Write != "REPLACE" {
-		// No news is not good news.
-		j.add(Finding{Level: Warn, Topic: "plan", Title: "The plan does not show how the tables are read",
-			Text: []string{"The database answered without naming a step that reads them: the condition can never be true, or its EXPLAIN leaves it out. So this cannot say the statement is cheap."}})
+		if j.keyMissed() {
+			if len(j.refs) == 1 {
+				j.add(Finding{Level: Good, Topic: j.refs[0].Alias, Title: "Looks up one row of " + j.refs[0].Table.Name + " by a unique key", Growth: Flat,
+					Text: []string{"MySQL looked while planning, and no row has that key now: there is nothing to read."}})
+			} else {
+				j.add(Finding{Level: Warn, Topic: "plan", Title: "The plan stops at a key that no row has",
+					Text: []string{"MySQL looks up a unique key while planning. It found no row, so it did not plan the other tables, and they cannot be judged. Check with a value that exists."}})
+			}
+		} else {
+			// No news is not good news.
+			j.add(Finding{Level: Warn, Topic: "plan", Title: "The plan does not show how the tables are read",
+				Text: []string{"The database answered without naming a step that reads them: the condition can never be true, or its EXPLAIN leaves it out. So this cannot say the statement is cheap."}})
+		}
 	}
 	sort.SliceStable(r.Findings, func(a, b int) bool {
 		x, y := r.Findings[a], r.Findings[b]

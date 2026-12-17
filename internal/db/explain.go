@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/arthurdaquinosilva/quarry/internal/plan"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
@@ -66,6 +67,13 @@ func (s *Session) explainPostgres(ctx context.Context, stmt string, analyze bool
 }
 
 func (s *Session) explainMySQL(ctx context.Context, stmt string, analyze bool) (*plan.Plan, error) {
+	if !analyze {
+		done, err := s.mayPlanWrite(ctx, stmt)
+		if err != nil {
+			return nil, err
+		}
+		defer done()
+	}
 	tree := func(q string) (*plan.Plan, error) {
 		rows, err := s.c.QueryContext(ctx, q)
 		if err != nil {
@@ -103,6 +111,25 @@ func (s *Session) explainMySQL(ctx context.Context, stmt string, analyze bool) (
 	// The tree cannot show some statements (UPDATE, DELETE in 8.4, all of
 	// them on MariaDB): the classic table can.
 	return s.explainMySQLTable(ctx, stmt)
+}
+
+// mayPlanWrite lets a read-only MySQL session plan a statement that writes,
+// which the server refuses even to EXPLAIN: in a transaction of its own
+// that may write, rolled back by done. Only EXPLAIN may run in it. In the
+// user's own transaction, which starting another would commit, it does
+// nothing.
+func (s *Session) mayPlanWrite(ctx context.Context, stmt string) (done func(), err error) {
+	if !s.db.ReadOnly || !sqltext.Classify(stmt, s.db.Dialect).Writes || s.TxState() != TxNone {
+		return func() {}, nil
+	}
+	if _, err := s.c.ExecContext(ctx, "START TRANSACTION READ WRITE"); err != nil {
+		return nil, err
+	}
+	return func() {
+		bg, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		s.c.ExecContext(bg, "ROLLBACK")
+	}, nil
 }
 
 func (s *Session) explainMySQLTable(ctx context.Context, stmt string) (*plan.Plan, error) {

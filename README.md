@@ -46,6 +46,8 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   OFFSET, a sort or a missing LIMIT that will hurt later. For a write, what it locks, and the foreign key without an
   index that reads a whole table for each row deleted, which no plan shows. On PostgreSQL it sees a missing index even
   in a development database too small for the plan to show it.
+- **`quarry check shop-dev queries/`** does the same for every statement of your SQL files, and exits 1 when one is
+  risky: [in CI](#checking-queries-in-ci), a slow query stops at the pull request.
 - **Activity**: live sessions, each waiting one under the session that holds its lock, the transaction left open
   in a console that is behind it, and `c` to cancel or `K` to end. `z` shows the biggest tables with their indexes,
   dead rows and last vacuum.
@@ -110,11 +112,39 @@ make demo                                       # a made-up shop database, in SQ
 ./bin/quarry                                    # pick a saved connection
 ./bin/quarry postgres://me@localhost:5432/shop  # name a database
 ./bin/quarry doctor shop-prod                   # why does it not connect?
+./bin/quarry check shop-dev queries/            # is any of these queries risky?
 ./bin/quarry app.db                             # or a SQLite file
 make check                                      # gofmt, vet, tests
 make live                                       # tests against PostgreSQL and MySQL in Docker
 make playground                                 # a made-up shop in that PostgreSQL, to try quarry on
 make fuzz                                       # the lexer, splitter, completion and more
+```
+
+## Checking queries in CI
+
+`quarry check` judges the statements of SQL files without running them, on a read-only connection. Point it at a
+database with your migrations applied. An empty one is enough to find missing indexes, though only a database of production's size
+shows a query that is slow for the rows it matches. On MySQL, give joins a key that exists: it plans no further than a
+missing one.
+
+```yaml
+- run: go install github.com/arthurdaquinosilva/quarry/cmd/quarry@latest
+- run: quarry check "postgres://postgres@localhost:5432/app?sslmode=disable" queries/
+  env:
+    PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+```
+
+In GitHub Actions each risky query is marked on its line of the pull request. It exits 0 when all is well, 1 when a
+statement is risky (`--fail-on bad` for only the worst), and 2 when something could not be checked. `--format json` is
+for other tools. Comments above a statement give its placeholders a typical value, or accept the risk:
+
+```sql
+-- name: ListOrders :many
+-- quarry: param status = paid
+select * from orders where status = :status order by created_at desc limit 20;
+
+-- quarry: allow the nightly export needs every row
+select * from orders;
 ```
 
 ## Next

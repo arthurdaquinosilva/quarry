@@ -9,6 +9,10 @@ quarry \- a terminal UI for SQL databases that explains what it shows
 .B quarry doctor
 .RI [ flags ]
 .I connection
+.br
+.B quarry check
+.RI [ flags ]
+.I connection file.sql...
 .SH DESCRIPTION
 .B quarry
 connects to PostgreSQL, MySQL or a SQLite file and shows it: an editor
@@ -50,6 +54,10 @@ writes.
 checks each step of connecting: the SSH tunnel, the address, the port,
 the password, the login, TLS and the catalog.
 It says which step fails and what to do, and exits 1 when one does.
+.PP
+.B quarry check
+judges the statements of SQL files without running them, for CI; see
+.BR "CHECKING FILES" .
 .PP
 Views: Query, Schema, Plan, Activity and Learn.
 Press
@@ -371,6 +379,55 @@ file each.
 .TP
 .I ~/.pgpass
 PostgreSQL passwords, read when no other password is given.
+.SH CHECKING FILES
+.B quarry check
+reads each file, every .sql file under a folder, or standard input for
+.BR \- ,
+and gives each SELECT, INSERT, UPDATE, DELETE and MERGE the verdict the
+Check view gives: good, risky or bad, why, and the index that would help.
+Other statements are skipped.
+The connection is read\-only, nothing is run but EXPLAIN, and quarry asks
+for no password: give it in
+.BR PGPASSWORD ,
+.B MYSQL_PWD
+or
+.IR ~/.pgpass ,
+or save it with the connection.
+.TP
+.BI \-\-fail\-on " verdict"
+The verdict that fails the run: risky, the default, or bad.
+.TP
+.BI \-\-param " name=value"
+A typical value for the placeholder
+.IR :name ,
+.I $name
+or
+.IR ?name ;
+may be given again.
+.TP
+.BI \-\-format " output"
+text, json, or github: text, and a note on each risky statement's line of
+the pull request, the default in GitHub Actions.
+.TP
+.BI \-\-timeout " duration"
+How long to wait for each statement's plan, 30s when not given.
+.TP
+.BI \-\-ssh " user@host[:port]"
+As above.
+.PP
+A comment above a statement, or inside it, can say
+.BR "\-\- quarry: param status = paid" ,
+a value for one of its placeholders, which counts before \-\-param, or
+.BR "\-\- quarry: allow \fIreason\fP" ,
+so that the statement may be risky without failing the run.
+A
+.B "\-\- name: ListOrders"
+comment names it.
+.SH EXIT STATUS
+.B quarry check
+exits 0 when every statement is fine or allowed, 1 when one is risky, and
+2 when something could not be checked: no connection, an error in a
+statement, a placeholder without a value, or no statement to check.
 .SH SECURITY
 quarry never shows a password: it is kept out of the interface and
 removed from error messages.

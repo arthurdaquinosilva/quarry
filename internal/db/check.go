@@ -74,7 +74,10 @@ func (s *Session) CheckFacts(ctx context.Context, stmt string, tables []*Table, 
 	case sqltext.MySQL:
 		if f.Plan, err = s.explainMySQL(ctx, stmt, false); err == nil {
 			// Best effort: without it, the report only knows less.
-			f.Alt, _ = s.explainMySQLTable(ctx, stmt)
+			if done, err := s.mayPlanWrite(ctx, stmt); err == nil {
+				f.Alt, _ = s.explainMySQLTable(ctx, stmt)
+				done()
+			}
 		}
 	default:
 		if f.Plan, err = s.explainSQLite(ctx, stmt); errors.Is(err, plan.ErrNoSteps) {

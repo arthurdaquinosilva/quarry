@@ -5,6 +5,25 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
+### Added
+- `quarry check connection files...` gives every statement of SQL files the Check view's verdict, without running any,
+  on a read-only connection. It exits 1 when one is risky (`--fail-on bad` for only the worst) and 2 when something
+  could not be checked, so a wrong path or a broken query never passes. Placeholders take a typical value from
+  `--param name=value` or a `-- quarry: param name = value` comment; `-- quarry: allow reason` accepts a risk. Output
+  is text, JSON, or GitHub Actions notes on the pull request's lines.
+
+### Changed
+- A check on an empty table says so, instead of counting 0 rows, and trusts an index that fits whatever share of a
+  handful of rows matches.
+
+### Fixed
+- On a read-only MySQL connection, the check and the Plan view can plan a statement that writes, which the server
+  refused. It is planned in a transaction that is rolled back, and the session stays read-only.
+- MySQL stops planning at a unique key no row has. The check now calls that a fine lookup when it is the only table,
+  and otherwise says to try a value that exists.
+
 ## [0.9.2] - 2026-12-17
 
 ### Fixed
@@ -245,7 +264,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.8.0...v0.9.0

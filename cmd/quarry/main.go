@@ -41,6 +41,7 @@ func init() {
 
 const usage = `usage: quarry [flags] [connection]
        quarry doctor [flags] connection
+       quarry check [flags] connection file.sql...
 
 connection is the name of a saved connection, a connection string or a
 SQLite file:
@@ -57,6 +58,9 @@ in the system keychain. PGPASSWORD, ~/.pgpass and MYSQL_PWD work too.
 
 quarry doctor checks each step of connecting (the name, the tunnel, the
 port, the password, TLS, the login) and says which one fails, and why.
+
+quarry check judges the statements of SQL files without running them, and
+exits 1 when one is risky: for CI. quarry check -h says more.
 
 flags:
 `
@@ -75,6 +79,9 @@ func main() {
 		fs.PrintDefaults()
 	}
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "check" {
+		os.Exit(runCheck(args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	doctor := len(args) > 0 && args[0] == "doctor"
 	if doctor {
 		args = args[1:]
