@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
+### Added
+- In a terminal, `quarry check` draws its results as the app does: a table of each file's statements, and a card for
+  each one that is risky or could not be checked. `--theme` and `--cards` style them. Piped output and CI logs stay
+  plain text; `--format cards` or `--format text` asks for one or the other.
+
 ## [0.10.1] - 2026-12-17
 
 ### Fixed
@@ -271,7 +278,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.1...v0.9.2

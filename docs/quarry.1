@@ -409,8 +409,13 @@ or
 may be given again.
 .TP
 .BI \-\-format " output"
-text, json, or github: text, and a note on each risky statement's line of
-the pull request, the default in GitHub Actions.
+cards, a table and a card for each risky statement, the default in a
+terminal; text, the default when the output goes elsewhere; json; or
+github: text, and a note on each risky statement's line of the pull
+request, the default in GitHub Actions.
+.TP
+.BR \-\-theme ", " \-\-cards
+The cards' colours and style, as above.
 .TP
 .BI \-\-timeout " duration"
 How long to wait for each statement's plan, 30s when not given.

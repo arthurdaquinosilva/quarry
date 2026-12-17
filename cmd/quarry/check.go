@@ -13,12 +13,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/arthurdaquinosilva/quarry/internal/check"
 	"github.com/arthurdaquinosilva/quarry/internal/checkrun"
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
 	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/secret"
+	"github.com/arthurdaquinosilva/tuikit/style"
 )
 
 const checkUsage = `usage: quarry check [flags] connection file.sql...
@@ -61,7 +64,9 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fl.SetOutput(stderr)
 	params := paramFlags{}
 	failOn := fl.String("fail-on", "risky", "the `verdict` that fails the run: risky, or bad for only the worst")
-	format := fl.String("format", "", "the `output`: text, json, or github for text with notes on a pull request's lines (the default in GitHub Actions)")
+	format := fl.String("format", "", "the `output`: cards (the default in a terminal), text (when piped), json, or github for text with notes on a pull request's lines (in GitHub Actions)")
+	theme := fl.String("theme", "", "the cards' colour `theme`: "+strings.Join(style.Names(), ", ")+" (default dark; mono under NO_COLOR)")
+	cards := fl.String("cards", "", "the card `style`: bordered, or filled (a background instead of a border)")
 	fl.Var(params, "param", "a typical value for a placeholder, as `name=value`; may be given again")
 	ssh := fl.String("ssh", "", "reach the database through an SSH tunnel to `user@host[:port]`")
 	timeout := fl.Duration("timeout", 30*time.Second, "how long to wait for each statement's plan")
@@ -102,10 +107,18 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		*format = "text"
 		if os.Getenv("GITHUB_ACTIONS") == "true" {
 			*format = "github"
+		} else if termWidth(stdout) >= checkrun.MinWidth {
+			*format = "cards"
 		}
-	case "text", "json", "github":
+	case "cards", "text", "json", "github":
 	default:
-		return bad(fmt.Errorf("--format is text, json or github, not %q", *format))
+		return bad(fmt.Errorf("--format is cards, text, json or github, not %q", *format))
+	}
+	if err := style.SetCards(*cards); err != nil {
+		return bad(err)
+	}
+	if err := style.Configure(*theme); err != nil {
+		return bad(err)
 	}
 	if *timeout <= 0 {
 		return bad(errors.New("--timeout must be more than zero"))
@@ -156,6 +169,12 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if err := checkrun.JSON(stdout, rs); err != nil {
 			return bad(err)
 		}
+	case "cards":
+		width := termWidth(stdout)
+		if width == 0 {
+			width = 100
+		}
+		checkrun.Cards(stdout, rs, width)
 	case "github":
 		checkrun.Text(stdout, rs)
 		checkrun.GitHub(stdout, rs)
@@ -163,6 +182,19 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		checkrun.Text(stdout, rs)
 	}
 	return checkrun.Tally(rs).Exit()
+}
+
+// termWidth is how wide the terminal w writes to is; 0 when it is none.
+func termWidth(w io.Writer) int {
+	f, ok := w.(*os.File)
+	if !ok || !term.IsTerminal(f.Fd()) {
+		return 0
+	}
+	width, _, err := term.GetSize(f.Fd())
+	if err != nil {
+		return 0
+	}
+	return width
 }
 
 // checkTarget finds the connection named arg, and its password. It asks

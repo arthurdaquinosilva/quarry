@@ -135,8 +135,9 @@ missing one.
 ```
 
 In GitHub Actions each risky query is marked on its line of the pull request. It exits 0 when all is well, 1 when a
-statement is risky (`--fail-on bad` for only the worst), and 2 when something could not be checked. `--format json` is
-for other tools. Comments above a statement give its placeholders a typical value, or accept the risk:
+statement is risky (`--fail-on bad` for only the worst), and 2 when something could not be checked. In a terminal the
+results are cards, as in the app (`--format cards`); piped, they are plain text, and `--format json` is for other
+tools. Comments above a statement give its placeholders a typical value, or accept the risk:
 
 ```sql
 -- name: ListOrders :many
