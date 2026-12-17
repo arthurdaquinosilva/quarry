@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/arthurdaquinosilva/quarry/internal/check"
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/plan"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
@@ -30,6 +31,11 @@ type planState struct {
 	err     error
 	cur     widget.Cursor
 	before  *plan.Plan // the same statement's plan last time, to compare
+
+	checking bool          // the statement was checked, not explained: the report shows
+	report   *check.Report // the check's, with its plan in p
+	ccur     widget.Cursor // the report's finding
+	coff     int           // how far its text is scrolled
 }
 
 type planMsg struct {
@@ -173,6 +179,12 @@ func (m Model) planRows() int {
 
 func (m Model) planKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	s := &m.plan
+	if msg.String() == "c" {
+		return m.toggleCheck()
+	}
+	if s.checking {
+		return m.checkKey(msg)
+	}
 	n := 0
 	if s.p != nil {
 		n = len(s.p.Nodes)
@@ -211,7 +223,10 @@ func (m Model) planKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 // planView draws the plan's steps beside the selected step's card.
 func (m Model) planView(w, h int) (string, []string) {
 	s := m.plan
-	hints := []string{chrome.Hint("↑↓", "step"), chrome.Hint("r", "explain again"), chrome.Hint("e", "editor"),
+	if s.checking {
+		return m.checkView(w, h)
+	}
+	hints := []string{chrome.Hint("↑↓", "step"), chrome.Hint("r", "explain again"), chrome.Hint("c", "check"), chrome.Hint("e", "editor"),
 		chrome.Hint("?", "all keys"), chrome.Hint("q", "quit")}
 	inner := widget.CardInner(w)
 	wrap := func(st lipgloss.Style, t string) []string { return strings.Split(st.Width(inner).Render(t), "\n") }
@@ -233,6 +248,8 @@ func (m Model) planView(w, h int) (string, []string) {
 		body := wrap(style.S.Subtle, "How the database runs a statement: the steps it takes, the rows each one returns, and where the time goes.")
 		body = append(body, "")
 		body = append(body, wrap(style.S.Muted, "In the Query view, put the cursor in a statement and press ctrl+x (or f7). A statement that only reads runs, as EXPLAIN ANALYZE, for real times and row counts; one that writes is only planned, so nothing changes.")...)
+		body = append(body, "")
+		body = append(body, wrap(style.S.Muted, "To know whether a statement is safe to put in an app, press f9 (or alt+c) instead: quarry checks it without running it, and says what it reads, how that grows, and what it locks.")...)
 		return widget.Card("Plan", "", body, w, h, true), hints
 	}
 	p := s.p

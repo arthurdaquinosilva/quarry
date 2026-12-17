@@ -83,6 +83,9 @@ func (s *Session) explainMySQL(ctx context.Context, stmt string, analyze bool) (
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
+		if strings.Contains(text.String(), "<not executable") { // an UPDATE or DELETE of one table
+			return nil, errors.New("the tree format does not show this statement")
+		}
 		return plan.FromMySQLTree(text.String())
 	}
 	if analyze {
@@ -99,6 +102,10 @@ func (s *Session) explainMySQL(ctx context.Context, stmt string, analyze bool) (
 	}
 	// The tree cannot show some statements (UPDATE, DELETE in 8.4, all of
 	// them on MariaDB): the classic table can.
+	return s.explainMySQLTable(ctx, stmt)
+}
+
+func (s *Session) explainMySQLTable(ctx context.Context, stmt string) (*plan.Plan, error) {
 	rows, err := s.c.QueryContext(ctx, "explain "+stmt)
 	if err != nil {
 		return nil, err

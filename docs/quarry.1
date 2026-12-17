@@ -121,6 +121,23 @@ The command palette: type words of what to do (run, format, export,
 commit, compare…), and enter does it.
 Every command keeps its own key, which the palette shows.
 .TP
+.BR f9 " or " alt+c
+Check the statement under the cursor before running it, in the Plan
+view: does it look good, risky or bad, what it reads to answer, how that
+grows with the data, why no index serves it and which one would, and,
+for a write, what it locks and sets off.
+Nothing runs, so it counts rows, by the planner's estimates, and not
+time.
+There
+.B f
+opens the suggested SQL in a tab,
+.B c
+shows the plan,
+.B x
+runs a statement that reads for real times, and
+.B pgdn
+scrolls a long finding.
+.TP
 .BR ctrl+q " or " f8
 Format the statement under the cursor: a clause a line, conditions
 under WHERE, subqueries indented, keywords in upper case.

@@ -41,6 +41,11 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
 
   ![a plan](docs/plan.svg)
 
+- **Check** (`f9`) a query before it goes into an app, without running it: looks good, risky or bad, and why. What it
+  reads to answer and whether that grows with the table; the index that is missing (`f` opens the CREATE INDEX); an
+  OFFSET, a sort or a missing LIMIT that will hurt later. For a write, what it locks, and the foreign key without an
+  index that reads a whole table for each row deleted, which no plan shows. On PostgreSQL it sees a missing index even
+  in a development database too small for the plan to show it.
 - **Activity**: live sessions, each waiting one under the session that holds its lock, the transaction left open
   in a console that is behind it, and `c` to cancel or `K` to end. `z` shows the biggest tables with their indexes,
   dead rows and last vacuum.

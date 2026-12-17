@@ -270,6 +270,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateDiff(msg)
 	case scriptMsg:
 		return m.updateScript(msg)
+	case checkMsg:
+		return m.updateCheck(msg)
 	case planMsg:
 		return m.updatePlan(msg)
 	case topMsg:

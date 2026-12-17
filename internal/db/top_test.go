@@ -21,6 +21,9 @@ func topCase(t *testing.T, d *DB, setup string) {
 			t.Skip("cannot set up:", err)
 		}
 	}
+	// From zero, so a server that has run a hundred heavier statements
+	// still lists this one. Best effort: without the library, none is listed.
+	d.ResetTopQueries(ctx)
 	for i := 0; i < 5; i++ {
 		d.pool.Exec("select count(*) as quarry_top_marker from information_schema.tables")
 	}

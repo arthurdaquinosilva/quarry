@@ -60,7 +60,12 @@ type Node struct {
 	Op       string // as the database names it: "Seq Scan", "Nested loop inner join"
 	On       string // what it reads: "orders o", "orders_pkey on orders"
 	Kind     Kind
-	Relation string // the table it reads, when it reads one
+	Relation string // the table it reads, when it reads one (MySQL and SQLite name its alias)
+	Schema   string // the table's schema, when given (PostgreSQL, VERBOSE)
+	Alias    string // the table's alias, when given
+	Index    string // the index it reads, when given
+	Role     string // how the step above uses it: "Outer", "InitPlan", "SubPlan" (PostgreSQL)
+	Subplan  string // the name a subquery's plan goes by: "SubPlan 1" (PostgreSQL)
 	Details  []Detail
 
 	EstRows  float64 // the planner's estimate, per loop; -1 when not given
