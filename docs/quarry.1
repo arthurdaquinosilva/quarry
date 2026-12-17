@@ -389,7 +389,7 @@ reads each file, every .sql file under a folder, or standard input for
 and gives each SELECT, INSERT, UPDATE, DELETE and MERGE the verdict the
 Check view gives: good, risky or bad, why, and the index that would help.
 Other statements are skipped.
-The connection is read\-only, nothing is run but EXPLAIN, and quarry asks
+The connection is read\-only, nothing is run but EXPLAIN unless \-\-measure asks, and quarry asks
 for no password: give it in
 .BR PGPASSWORD ,
 .B MYSQL_PWD
@@ -417,6 +417,21 @@ request, the default in GitHub Actions.
 .BR \-\-theme ", " \-\-cards
 The cards' colours and style, as above.
 .TP
+.B \-\-measure
+Also run each statement that reads, several times, in a read\-only
+transaction, with its own values and with the most common and the rarest
+ones its table holds, and say how long a call takes.
+A statement that writes, locks rows or calls a function that may do more
+than read is not run.
+.TP
+.BI \-\-max\-time " duration"
+Fail when a call usually takes longer than this, such as 50ms, with any of
+the values tried.
+It implies \-\-measure.
+.TP
+.B \-\-production
+Let \-\-measure run statements on a connection saved as production.
+.TP
 .BI \-\-timeout " duration"
 How long to wait for each statement's plan, 30s when not given.
 .TP
@@ -433,7 +448,7 @@ A
 comment names it.
 .SH EXIT STATUS
 .B quarry check
-exits 0 when every statement is fine or allowed, 1 when one is risky, and
+exits 0 when every statement is fine or allowed, 1 when one is risky or too slow, and
 2 when something could not be checked: no connection, an error in a
 statement, a placeholder without a value, or no statement to check.
 .SH SECURITY

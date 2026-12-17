@@ -11,6 +11,7 @@ import (
 
 	"github.com/arthurdaquinosilva/quarry/internal/check"
 	"github.com/arthurdaquinosilva/quarry/internal/db"
+	"github.com/arthurdaquinosilva/quarry/internal/measure"
 	"github.com/arthurdaquinosilva/quarry/internal/plan"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
@@ -36,6 +37,10 @@ type planState struct {
 	report   *check.Report // the check's, with its plan in p
 	ccur     widget.Cursor // the report's finding
 	coff     int           // how far its text is scrolled
+
+	measuring bool            // the statement was run for its times: they show
+	measured  *measure.Result // its times, kept while the report is looked at
+	mcur      widget.Cursor   // the finding about them
 }
 
 type planMsg struct {
@@ -182,6 +187,9 @@ func (m Model) planKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if msg.String() == "c" {
 		return m.toggleCheck()
 	}
+	if s.measuring {
+		return m.measureKey(msg)
+	}
 	if s.checking {
 		return m.checkKey(msg)
 	}
@@ -223,6 +231,9 @@ func (m Model) planKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 // planView draws the plan's steps beside the selected step's card.
 func (m Model) planView(w, h int) (string, []string) {
 	s := m.plan
+	if s.measuring {
+		return m.measureView(w, h)
+	}
 	if s.checking {
 		return m.checkView(w, h)
 	}
@@ -249,7 +260,7 @@ func (m Model) planView(w, h int) (string, []string) {
 		body = append(body, "")
 		body = append(body, wrap(style.S.Muted, "In the Query view, put the cursor in a statement and press ctrl+x (or f7). A statement that only reads runs, as EXPLAIN ANALYZE, for real times and row counts; one that writes is only planned, so nothing changes.")...)
 		body = append(body, "")
-		body = append(body, wrap(style.S.Muted, "To know whether a statement is safe to put in an app, press ctrl+f (or f9) instead: quarry checks it without running it, and says what it reads, how that grows, and what it locks.")...)
+		body = append(body, wrap(style.S.Muted, "To know whether a statement is safe to put in an app, press ctrl+f (or f9) instead: quarry checks it without running it, and says what it reads, how that grows, and what it locks. There, m runs it with common and rare values from your data, for real times.")...)
 		return widget.Card("Plan", "", body, w, h, true), hints
 	}
 	p := s.p

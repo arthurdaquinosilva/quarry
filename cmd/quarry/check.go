@@ -29,9 +29,11 @@ const checkUsage = `usage: quarry check [flags] connection file.sql...
 Judges each statement of the files without running it: what it reads,
 whether that grows with the data, which index is missing, what a write
 locks. A folder means every .sql file under it, and - standard input.
-The connection is read-only, and only plans the statements.
+The connection is read-only, and only plans the statements, unless
+--measure asks to run those that read, with common and rare values from
+the tables, for how long a call takes.
 
-It exits 0 when every statement is fine, 1 when one is risky, and 2 when
+It exits 0 when every statement is fine, 1 when one is risky or too slow, and 2 when
 something could not be checked: no connection, an error in a statement, a
 placeholder without a value, or no statement to check at all.
 
@@ -70,6 +72,9 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fl.Var(params, "param", "a typical value for a placeholder, as `name=value`; may be given again")
 	ssh := fl.String("ssh", "", "reach the database through an SSH tunnel to `user@host[:port]`")
 	timeout := fl.Duration("timeout", 30*time.Second, "how long to wait for each statement's plan")
+	measured := fl.Bool("measure", false, "also run each statement that reads, several times, read-only, and say how long a call takes")
+	maxTime := fl.Duration("max-time", 0, "fail when a call usually takes longer than this `time`, such as 50ms, with any value tried; implies --measure")
+	production := fl.Bool("production", false, "let --measure run statements on a connection saved as production")
 	fl.Usage = func() {
 		fmt.Fprint(stderr, checkUsage)
 		fl.PrintDefaults()
@@ -123,6 +128,11 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if *timeout <= 0 {
 		return bad(errors.New("--timeout must be more than zero"))
 	}
+	if *maxTime < 0 {
+		return bad(errors.New("--max-time must be more than zero"))
+	}
+	o.Measure, o.MaxTime = *measured || *maxTime > 0, *maxTime
+	o.Bounds.Limit = max(10*time.Second, 2*o.MaxTime)
 	if len(pos) < 2 {
 		fl.Usage()
 		return checkrun.ExitError
@@ -137,6 +147,9 @@ func runCheck(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if *ssh != "" {
 		p.SSH = *ssh
+	}
+	if o.Measure && p.Env == profile.Production && !*production {
+		return bad(fmt.Errorf("%s is production, and --measure runs the statements there: add --production if that is what you want", p.Name))
 	}
 	p.ReadOnly = true
 	ctx := context.Background()

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/arthurdaquinosilva/quarry/internal/check"
+	"github.com/arthurdaquinosilva/quarry/internal/measure"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/tuikit/layout"
 	"github.com/arthurdaquinosilva/tuikit/style"
@@ -38,6 +39,9 @@ func Cards(w io.Writer, rs []Result, width int) {
 			if r.Err != nil || r.Report != nil && r.Report.Verdict >= check.Warn && r.Allow == "" {
 				blocks = append(blocks, resultCard(r, width))
 			}
+			if r.Measured != nil {
+				blocks = append(blocks, timesCard(r, width))
+			}
 		}
 		from = to
 	}
@@ -65,7 +69,7 @@ func totals(c Count) string {
 			st = style.FG(style.C.Green)
 		case "risky":
 			st = style.FG(style.C.Yellow)
-		case "bad", "could not be checked":
+		case "bad", "too slow", "could not be checked":
 			st = style.FG(style.C.Red)
 		}
 		parts[i] = st.Render(p)
@@ -85,10 +89,12 @@ func state(r Result) (mark, word string, st lipgloss.Style) {
 		return "!", "not checked", style.FG(style.C.Red)
 	case r.Report == nil:
 		return "–", "skipped", style.S.Muted
-	case r.Report.Verdict < check.Warn:
+	case r.Report.Verdict < check.Warn && !r.TooSlow:
 		return "✓", "good", style.FG(style.C.Green)
 	case r.Allow != "":
 		return "▲", "allowed", style.S.Muted
+	case r.Report.Verdict < check.Warn:
+		return "✕", "too slow", style.FG(style.C.Red)
 	case r.Report.Verdict == check.Bad:
 		return "✕", "bad", style.FG(style.C.Red)
 	}
@@ -109,8 +115,10 @@ func why(r Result) string {
 		return safe.Line(r.Err.Error())
 	case r.Report == nil:
 		return safe.Line(r.Skipped)
-	case r.Report.Verdict >= check.Warn && r.Allow != "":
+	case (r.Report.Verdict >= check.Warn || r.TooSlow) && r.Allow != "":
 		return safe.Line(r.Allow)
+	case r.TooSlow && r.Report.Verdict < check.Warn:
+		return safe.Line(r.Measured.Headline)
 	}
 	return safe.Line(r.Report.Headline)
 }
@@ -229,6 +237,64 @@ func resultCard(r Result, w int) string {
 			body = append(body, "", style.FG(style.C.Accent).Render("Would help"))
 			body = append(body, wrap(style.S.Text, safe.Text(f.Fix), inner)...)
 		}
+	}
+	return card(title, info, body, w)
+}
+
+// timesCard is how long a statement took with each set of values, and
+// what that means.
+func timesCard(r Result, w int) string {
+	inner := widget.CardInner(w)
+	m := r.Measured
+	cols := widget.FitColumns(measure.Columns(m), inner)
+	row := func(cells []string, st func(id int) lipgloss.Style) string {
+		var out []string
+		for _, c := range cols {
+			cell := st(c.ID).Render(cells[c.ID])
+			if c.Right {
+				out = append(out, layout.FitLeft(cell, c.Width))
+			} else {
+				out = append(out, layout.Fit(cell, c.Width))
+			}
+		}
+		return strings.Join(out, strings.Repeat(" ", widget.TableGap))
+	}
+	var titles []string
+	for _, c := range measure.Columns(m) {
+		titles = append(titles, c.Title)
+	}
+	colour := map[check.Level]lipgloss.Style{check.Good: style.FG(style.C.Green), check.Warn: style.FG(style.C.Yellow), check.Bad: style.FG(style.C.Red)}
+	body := append(wrap(style.S.Big, safe.Line(m.Headline), inner), "", row(titles, func(int) lipgloss.Style { return style.S.Muted }))
+	for _, c := range m.Cases {
+		body = append(body, row(measure.Cells(m, c), func(id int) lipgloss.Style {
+			switch id {
+			case measure.ColTime:
+				return colour[measure.Level(c)]
+			case measure.ColCase:
+				return style.S.Text
+			}
+			return style.S.Subtle
+		}))
+	}
+	for _, f := range m.Findings {
+		if f.Level < check.Warn && f.Topic != "plan" && f.Topic != "load" || f.Topic == "time" {
+			continue
+		}
+		body = append(body, "")
+		body = append(body, wrap(style.S.Text, safe.Line(f.Title), inner)...)
+		if f.Level >= check.Warn || f.Topic == "plan" {
+			for _, t := range f.Text {
+				body = append(body, wrap(style.S.Muted, safe.Text(t), inner)...)
+			}
+		}
+	}
+	title := fmt.Sprintf("line %d", r.Line)
+	if r.Name != "" {
+		title = safe.Line(r.Name) + " · " + title
+	}
+	info := style.S.Muted.Render("measured")
+	if r.TooSlow {
+		info = style.FG(style.C.Red).Render("✕ too slow")
 	}
 	return card(title, info, body, w)
 }
