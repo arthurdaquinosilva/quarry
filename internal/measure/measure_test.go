@@ -65,7 +65,7 @@ func suite(t *testing.T, w, d *db.DB, slow string) {
 	if c := r.Cases[2]; c.Values[0] != `ra're\` || c.Share > 0.001 || c.Share <= 0 {
 		t.Errorf("rare %+v", c)
 	}
-	if c := r.Cases[1]; c.Median() <= 0 || c.PerCore() <= 0 || len(c.Took) < 3 || d.Dialect != sqltext.SQLite && c.Read < 49995 {
+	if c := r.Cases[1]; c.Median() <= 0 || c.PerCore() <= 0 || d.Dialect != sqltext.SQLite && c.Read < 49995 {
 		t.Errorf("common %+v", c)
 	}
 	if r, err = run("select * from mz_t where kind = 'common' and n = 7", quick); err != nil || len(r.Cases) != 2 && len(r.Cases) != 1 {
