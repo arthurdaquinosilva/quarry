@@ -25,7 +25,7 @@ var commands = []command{
 	{"Run the statement under the cursor", "ctrl+r", tabQuery, false, "ctrl+r"},
 	{"Run the whole editor as a script", "ctrl+g", tabQuery, false, "ctrl+g"},
 	{"Explain the statement (plan)", "ctrl+x", tabQuery, false, "ctrl+x"},
-	{"Check the statement before running it: will it be fast, what it locks", "f9", tabQuery, false, "f9"},
+	{"Check the statement before running it: will it be fast, what it locks", "ctrl+f", tabQuery, false, "ctrl+f"},
 	{"Format the statement", "ctrl+q", tabQuery, false, "ctrl+q"},
 	{"New query tab", "ctrl+t", tabQuery, false, "ctrl+t"},
 	{"Close the query tab", "ctrl+w", tabQuery, false, "ctrl+w"},
@@ -146,7 +146,7 @@ func (m Model) do(c command) (tea.Model, tea.Cmd) {
 // pressKey is the key message a terminal sends for k.
 func pressKey(k string) tea.KeyMsg {
 	named := map[string]tea.KeyType{
-		"ctrl+r": tea.KeyCtrlR, "ctrl+g": tea.KeyCtrlG, "ctrl+x": tea.KeyCtrlX, "f9": tea.KeyF9, "ctrl+q": tea.KeyCtrlQ,
+		"ctrl+r": tea.KeyCtrlR, "ctrl+g": tea.KeyCtrlG, "ctrl+x": tea.KeyCtrlX, "ctrl+f": tea.KeyCtrlF, "ctrl+q": tea.KeyCtrlQ,
 		"ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
 		"ctrl+v": tea.KeyCtrlV, "ctrl+o": tea.KeyCtrlO,
 	}

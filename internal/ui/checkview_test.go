@@ -12,7 +12,7 @@ import (
 const slowQuery = "type:select * from customers where country = 'BR' order by created_at desc limit 20;"
 
 func TestCheckView(t *testing.T) {
-	for _, k := range []string{"f9", "alt+c"} {
+	for _, k := range []string{"ctrl+f", "f9", "alt+c"} {
 		m := press(demoModel(t, 120, 40), slowQuery, k)
 		f := frame(m)
 		for _, want := range []string{"Risky", "not run", "Reads all 2,400 rows of customers", "CREATE INDEX customers_country_created_at", "What this report cannot see"} {
@@ -81,5 +81,20 @@ func TestCheckParamsAndOthers(t *testing.T) {
 	m = press(demoModel(t, 120, 40), "type:drop table orders;", "f9")
 	if f := frame(m); !strings.Contains(f, "DROP cannot be checked") {
 		t.Errorf("\n%s", f)
+	}
+}
+
+// TestCheckKeyAnywhere checks ctrl+f where the editor or a list could take
+// it: vi's normal mode, the completion list, the result.
+func TestCheckKeyAnywhere(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"vi normal": {"ctrl+v", "i", "type:select * from orders where id = 1;", "esc", "ctrl+f"},
+		"list open": {"type:select * from orde", "ctrl+space", "tab", "type: o where o.id = 1 and o.sta", "ctrl+space", "ctrl+f"},
+		"result":    {"type:select * from orders where id = 1;", "ctrl+r", "ctrl+f"},
+		"palette":   {"type:select * from orders where id = 1;", "ctrl+p", "type:check the statement", "enter"},
+	} {
+		if m := press(demoModel(t, 120, 40), keys...).(Model); m.tab != tabPlan || !m.plan.checking {
+			t.Errorf("%s: no check (tab %v, note %q)", name, m.tab, m.note)
+		}
 	}
 }

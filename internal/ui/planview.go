@@ -249,7 +249,7 @@ func (m Model) planView(w, h int) (string, []string) {
 		body = append(body, "")
 		body = append(body, wrap(style.S.Muted, "In the Query view, put the cursor in a statement and press ctrl+x (or f7). A statement that only reads runs, as EXPLAIN ANALYZE, for real times and row counts; one that writes is only planned, so nothing changes.")...)
 		body = append(body, "")
-		body = append(body, wrap(style.S.Muted, "To know whether a statement is safe to put in an app, press f9 (or alt+c) instead: quarry checks it without running it, and says what it reads, how that grows, and what it locks.")...)
+		body = append(body, wrap(style.S.Muted, "To know whether a statement is safe to put in an app, press ctrl+f (or f9) instead: quarry checks it without running it, and says what it reads, how that grows, and what it locks.")...)
 		return widget.Card("Plan", "", body, w, h, true), hints
 	}
 	p := s.p
