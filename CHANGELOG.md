@@ -5,11 +5,27 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-16
+## [0.8.0] - 2026-12-17
 
 ### Added
+- Check a statement before it runs: `f9` (or `alt+c`) in the editor, `c` in the Plan view. Without running it, quarry
+  says whether it looks good, risky or bad: what it reads to answer, whether that stays flat or grows with the data,
+  why no index serves a condition and which one would, sorts and OFFSETs that read rows to throw them away, results
+  without a LIMIT, joins without a condition. For a write: what it locks, the foreign keys it sets off (one without an
+  index reads its whole table for every row deleted, which no plan shows), the indexes and triggers each row costs.
+  On PostgreSQL it also plans the statement with sequential scans discouraged, so a small development database still
+  shows which index is missing. `f` opens the suggested SQL in a tab, `x` runs a read for real times.
 - `--cards filled` draws each card on a background barely off the terminal's, instead of a border, as in the sibling
   tools. Bordered stays the default.
+
+### Fixed
+- `WITH x AS (DELETE … RETURNING *) SELECT …` was taken for a read: `ctrl+x` ran it as EXPLAIN ANALYZE, which carried
+  out the delete, and `ctrl+r` did not ask about a missing WHERE. INSERT, UPDATE, DELETE and MERGE inside a WITH now
+  count as writes everywhere.
+- The plan of a MySQL UPDATE or DELETE of one table was only `<not executable by iterator executor>`; it now names the
+  table and how it is read.
+
+## [0.8.0] - 2026-12-16
 
 ## [0.7.0] - 2026-12-14
 
@@ -214,7 +230,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.4.1...v0.5.0

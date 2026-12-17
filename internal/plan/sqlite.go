@@ -12,11 +12,15 @@ type SQLiteRow struct {
 	Detail     string
 }
 
+// ErrNoSteps is SQLite planning a statement that reads no table, such as
+// INSERT … VALUES.
+var ErrNoSteps = errors.New("the plan has no steps")
+
 // FromSQLite reads EXPLAIN QUERY PLAN's rows. SQLite plans have no row
 // estimates or times: only which table it reads, and how.
 func FromSQLite(rows []SQLiteRow) (*Plan, error) {
 	if len(rows) == 0 {
-		return nil, errors.New("the plan has no steps")
+		return nil, ErrNoSteps
 	}
 	root := &Node{Op: "Query", EstRows: -1, Cost: -1, Removed: -1}
 	byID := map[int64]*Node{0: root}

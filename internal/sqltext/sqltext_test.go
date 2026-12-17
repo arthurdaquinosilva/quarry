@@ -89,7 +89,9 @@ func TestClassify(t *testing.T) {
 		{Postgres, "select * from t", true, false, false},
 		{Postgres, "  -- hi\n(select 1) union (select 2)", false, true, false}, // unknown leading token: assume a write
 		{Postgres, "with x as (select 1) select * from x", true, false, false},
-		{Postgres, "with x as (delete from t returning *) select * from x", true, false, false}, // the DELETE is inside parentheses
+		{Postgres, "with x as (delete from t returning *) select * from x", true, true, true}, // the DELETE is inside parentheses, and still runs
+		{Postgres, "with x as materialized (update t set a = 1 where id in (select 1) returning *) select * from x", true, true, false},
+		{Postgres, "with x as (select a as update from t) select * from x", true, false, false},
 		{Postgres, "with x as (select 1) delete from t", false, true, true},
 		{Postgres, "insert into t values (1)", false, true, false},
 		{Postgres, "insert into t values (1) returning id", true, true, false},

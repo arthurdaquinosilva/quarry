@@ -115,7 +115,8 @@ func pgNode(m map[string]any, depth int, parallel bool) (*Node, error) {
 		n.Op = str(m, "Partial Mode") + " " + n.Op
 	}
 	rel := str(m, "Relation Name")
-	n.Relation = rel
+	n.Relation, n.Schema, n.Alias = rel, str(m, "Schema"), str(m, "Alias")
+	n.Index, n.Role, n.Subplan = str(m, "Index Name"), str(m, "Parent Relationship"), str(m, "Subplan Name")
 	switch {
 	case str(m, "Index Name") != "" && rel != "":
 		n.On = str(m, "Index Name") + " on " + rel

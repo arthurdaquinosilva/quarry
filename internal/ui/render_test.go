@@ -37,7 +37,7 @@ func keyMsg(k string) tea.KeyMsg {
 	for name, t := range map[string]tea.KeyType{
 		"delete": tea.KeyDelete, "shift+tab": tea.KeyShiftTab, "ctrl+pgdown": tea.KeyCtrlPgDown, "ctrl+pgup": tea.KeyCtrlPgUp,
 		"ctrl+home": tea.KeyCtrlHome, "ctrl+end": tea.KeyCtrlEnd, "ctrl+left": tea.KeyCtrlLeft, "ctrl+right": tea.KeyCtrlRight,
-		"f1": tea.KeyF1, "f2": tea.KeyF2, "f3": tea.KeyF3, "f4": tea.KeyF4, "f5": tea.KeyF5, "f8": tea.KeyF8,
+		"f1": tea.KeyF1, "f2": tea.KeyF2, "f3": tea.KeyF3, "f4": tea.KeyF4, "f5": tea.KeyF5, "f8": tea.KeyF8, "f9": tea.KeyF9,
 		"ctrl+backspace": tea.KeyCtrlH, "ctrl+ ": tea.KeyCtrlAt, "ctrl+space": tea.KeyCtrlAt,
 	} {
 		named[name] = t
@@ -202,6 +202,10 @@ func testFramesFitTerminal(t *testing.T) {
 	states["script-error"] = press(demoModel(t, 120, 40), "type:create temp table s(x int); insert into s values (1); selec x from s; select 1;", "alt+r")
 	states["plan"] = press(demoModel(t, 120, 40), "type:select c.name, count(*) from orders o join customers c on c.id = o.customer_id group by c.name order by 2 desc;", "alt+e")
 	states["plan-error"] = press(demoModel(t, 120, 40), "type:select nope from orders;", "alt+e")
+	states["check"] = press(demoModel(t, 120, 40), "type:select * from customers where country = 'BR' order by created_at desc limit 20;", "f9")
+	states["check-good"] = press(demoModel(t, 120, 40), "type:select * from orders where id = 42;", "f9")
+	states["check-write"] = press(demoModel(t, 120, 40), "type:delete from customers where id = 3;", "f9", "down")
+	states["check-error"] = press(demoModel(t, 120, 40), "type:select nope from orders;", "f9")
 	states["sizes"] = press(demoModel(t, 120, 40), "esc", "4")
 	states["sessions"] = sessionsModel(t)
 	hm, _, _ := histModel(t)

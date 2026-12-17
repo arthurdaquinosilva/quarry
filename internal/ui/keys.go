@@ -22,6 +22,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "ctrl+space", Desc: "complete: tables, columns, joins along foreign keys"},
 		{Keys: "ctrl+g  alt+r  f6", Desc: "run the whole script, stopping at the first error"},
 		{Keys: "ctrl+x  alt+e  f7", Desc: "explain the statement under the cursor, in the Plan view"},
+		{Keys: "f9  alt+c", Desc: "check the statement without running it: what it reads, how that grows with the data, what it locks, what would help"},
 		{Keys: "ctrl+q  f8", Desc: "format the statement under the cursor (ctrl+z undoes it)"},
 		{Keys: "ctrl+l  alt+h", Desc: "history and saved queries: type to find, enter to the editor"},
 		{Keys: "ctrl+s  alt+s", Desc: "save the statement under the cursor by name"},
@@ -66,7 +67,11 @@ var helpGroups = []chrome.Group{
 	}},
 	{Title: "Plan", Items: []chrome.Binding{
 		{Keys: "↑↓", Desc: "a step: its times, rows, and why"},
-		{Keys: "r", Desc: "explain again"},
+		{Keys: "c", Desc: "check the statement without running it; again: the plan behind the report"},
+		{Keys: "pgdn  pgup", Desc: "in a check: scroll the finding's text"},
+		{Keys: "f", Desc: "in a check: open the suggested SQL in a new tab"},
+		{Keys: "x", Desc: "in a check: run a statement that reads, for real times (EXPLAIN ANALYZE)"},
+		{Keys: "r", Desc: "explain, or check, again"},
 		{Keys: "e", Desc: "back to the editor"},
 	}},
 	{Title: "Activity", Items: []chrome.Binding{

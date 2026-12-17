@@ -135,6 +135,8 @@ func mysqlStep(s string) *Node {
 		n.Kind = Limit
 	case strings.HasPrefix(low, "filter"):
 		n.Kind = Filter
+	case strings.HasPrefix(low, "insert into"), strings.HasPrefix(low, "update "), strings.HasPrefix(low, "delete from"), strings.HasPrefix(low, "replace into"):
+		n.Kind = Modify
 	}
 	if n.Kind == SeqScan || n.Kind == IndexScan || n.Kind == IndexOnly || n.Kind == Lookup {
 		// "o using customer_id (customer_id=c.id)": the table is first.
@@ -226,7 +228,7 @@ func FromMySQLTable(cols []string, rows [][]string) (*Plan, error) {
 		n.detail("could use", get(r, "possible_keys"))
 		n.detail("compared with", get(r, "ref"))
 		n.detail("extra", get(r, "extra"))
-		if f := get(r, "filtered"); f != "" && f != "100.00" {
+		if f := get(r, "filtered"); f != "" && atof(f) < 100 {
 			n.detail("rows kept", f+"%")
 		}
 		root.Children = append(root.Children, n)

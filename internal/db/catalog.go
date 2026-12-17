@@ -54,6 +54,7 @@ type Index struct {
 	Columns []string // columns or expressions, in order
 	Unique  bool
 	Primary bool
+	Partial bool   // it holds only the rows its WHERE keeps (PostgreSQL, SQLite)
 	Method  string // btree, hash, gin…
 }
 
@@ -225,7 +226,7 @@ func (d *DB) pgCatalog(ctx context.Context) (*Catalog, error) {
 	b := newBuilder(cur)
 	var schema, name, kind, comment, col, typ, def string
 	var rows, bytes int64
-	var nullable, unique, primary bool
+	var nullable, unique, primary, partial bool
 	if err := each(ctx, d.pool, `select nspname from pg_namespace n where `+pgUser+` order by 1`, nil,
 		func() error { b.addSchema(schema); return nil }, &schema); err != nil {
 		return nil, err
@@ -262,7 +263,7 @@ func (d *DB) pgCatalog(ctx context.Context) (*Catalog, error) {
 	}
 	var cols string
 	err = each(ctx, d.pool, `
-		select n.nspname, t.relname, i.relname, ix.indisunique, ix.indisprimary, am.amname,
+		select n.nspname, t.relname, i.relname, ix.indisunique, ix.indisprimary, ix.indpred is not null, am.amname,
 		       coalesce((select string_agg(pg_get_indexdef(ix.indexrelid, k, true), chr(31) order by k)
 		                 from generate_series(1, ix.indnkeyatts) k), '')
 		from pg_index ix join pg_class t on t.oid = ix.indrelid join pg_class i on i.oid = ix.indexrelid
@@ -270,14 +271,14 @@ func (d *DB) pgCatalog(ctx context.Context) (*Catalog, error) {
 		where `+pgUser+` order by 1, 2, ix.indisprimary desc, 3`, nil,
 		func() error {
 			if t := b.get(schema, name); t != nil {
-				ix := Index{Name: safe.Line(col), Unique: unique, Primary: primary, Method: kind, Columns: list(cols)}
+				ix := Index{Name: safe.Line(col), Unique: unique, Primary: primary, Partial: partial, Method: kind, Columns: list(cols)}
 				t.Indexes = append(t.Indexes, ix)
 				if primary {
 					markPK(t, ix.Columns)
 				}
 			}
 			return nil
-		}, &schema, &name, &col, &unique, &primary, &kind, &cols)
+		}, &schema, &name, &col, &unique, &primary, &partial, &kind, &cols)
 	if err != nil {
 		return nil, err
 	}
@@ -496,15 +497,16 @@ func (d *DB) liteCatalog(ctx context.Context) (*Catalog, error) {
 			}
 		}
 		var iname, origin string
-		var uniq int
+		var uniq, part int
 		type ix struct {
-			name   string
-			unique bool
-			origin string
+			name    string
+			unique  bool
+			origin  string
+			partial bool
 		}
 		var ixs []ix
-		if err := each(ctx, d.pool, `select name, "unique", origin from pragma_index_list(?) order by name`, []any{o.name},
-			func() error { ixs = append(ixs, ix{iname, uniq == 1, origin}); return nil }, &iname, &uniq, &origin); err != nil {
+		if err := each(ctx, d.pool, `select name, "unique", origin, partial from pragma_index_list(?) order by name`, []any{o.name},
+			func() error { ixs = append(ixs, ix{iname, uniq == 1, origin, part == 1}); return nil }, &iname, &uniq, &origin, &part); err != nil {
 			return nil, err
 		}
 		hasPK := false
@@ -522,7 +524,7 @@ func (d *DB) liteCatalog(ctx context.Context) (*Catalog, error) {
 				}, &cn); err != nil {
 				return nil, err
 			}
-			t.Indexes = append(t.Indexes, Index{Name: safe.Line(x.name), Columns: cols, Unique: x.unique, Primary: x.origin == "pk", Method: "btree"})
+			t.Indexes = append(t.Indexes, Index{Name: safe.Line(x.name), Columns: cols, Unique: x.unique, Primary: x.origin == "pk", Partial: x.partial, Method: "btree"})
 			hasPK = hasPK || x.origin == "pk"
 		}
 		if !hasPK && len(pkCols) > 0 {

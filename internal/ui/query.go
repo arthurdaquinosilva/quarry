@@ -489,6 +489,8 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "ctrl+x", "alt+e", "f7":
 		return m.explainCurrent()
+	case "f9", "alt+c":
+		return m.checkCurrent()
 	case "ctrl+q", "f8":
 		return m.formatCurrent()
 	case "ctrl+l", "alt+h":

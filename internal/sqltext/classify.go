@@ -76,6 +76,14 @@ func Classify(stmt string, d Dialect) Info {
 				info.Danger = danger(kw, words, d)
 			}
 		}
+		// WITH x AS (DELETE … RETURNING *) SELECT … writes too, though its
+		// outer statement reads.
+		for _, part := range cteWrites(stmt, d) {
+			info.Writes = true
+			if dg := danger(part[0].Upper(), part, d); dg != "" && info.Danger == "" {
+				info.Danger = dg
+			}
+		}
 	case v == "SELECT":
 		info.Returns = true
 		// SELECT … INTO new_table creates a table in PostgreSQL;
@@ -113,6 +121,67 @@ func Classify(stmt string, d Dialect) Info {
 		info.Danger = danger(v, words, d)
 	}
 	return info
+}
+
+// cteWrites finds the writes inside a WITH's parentheses, AS (DELETE …):
+// each one's own tokens, those in deeper parentheses left out.
+func cteWrites(stmt string, d Dialect) [][]Token {
+	var toks []Token
+	for _, t := range Lex(stmt, d) {
+		if t.Kind != Space && t.Kind != Comment {
+			toks = append(toks, t)
+		}
+	}
+	var out [][]Token
+	for i := 1; i+1 < len(toks); i++ {
+		if toks[i].Text != "(" || !toks[i-1].Is("AS") && !toks[i-1].Is("MATERIALIZED") {
+			continue
+		}
+		if t := toks[i+1]; !t.Is("INSERT") && !t.Is("UPDATE") && !t.Is("DELETE") && !t.Is("MERGE") {
+			continue
+		}
+		var part []Token
+		depth := 0
+		for _, t := range toks[i+1:] {
+			if t.Text == ")" {
+				if depth == 0 {
+					break
+				}
+				depth--
+				continue
+			}
+			if t.Text == "(" {
+				depth++
+				continue
+			}
+			if depth == 0 {
+				part = append(part, t)
+			}
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// WriteVerb is the word of what stmt does to rows, past a WITH: INSERT,
+// UPDATE, DELETE, MERGE or REPLACE; "" when its outer statement reads.
+func WriteVerb(stmt string, d Dialect) string {
+	for i, t := range significant(stmt, d) {
+		switch u := t.Upper(); u {
+		case "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE":
+			if t.Kind == Word {
+				return u
+			}
+		default:
+			if i == 0 && u != "WITH" {
+				return ""
+			}
+		}
+		if t.Is("SELECT") {
+			return ""
+		}
+	}
+	return ""
 }
 
 // danger says why a statement led by verb needs confirming, or "".
