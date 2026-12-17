@@ -5,7 +5,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-17
+## [0.9.0] - 2026-12-17
 
 ### Added
 - Check a statement before it runs: `f9` (or `alt+c`) in the editor, `c` in the Plan view. Without running it, quarry
@@ -15,8 +15,6 @@ versions follow [Semantic Versioning](https://semver.org/).
   index reads its whole table for every row deleted, which no plan shows), the indexes and triggers each row costs.
   On PostgreSQL it also plans the statement with sequential scans discouraged, so a small development database still
   shows which index is missing. `f` opens the suggested SQL in a tab, `x` runs a read for real times.
-- `--cards filled` draws each card on a background barely off the terminal's, instead of a border, as in the sibling
-  tools. Bordered stays the default.
 
 ### Fixed
 - `WITH x AS (DELETE … RETURNING *) SELECT …` was taken for a read: `ctrl+x` ran it as EXPLAIN ANALYZE, which carried
@@ -26,6 +24,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   table and how it is read.
 
 ## [0.8.0] - 2026-12-16
+
+### Added
+- `--cards filled` draws each card on a background barely off the terminal's, instead of a border, as in the sibling
+  tools. Bordered stays the default.
 
 ## [0.7.0] - 2026-12-14
 
@@ -230,7 +232,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.5.0...v0.6.0
