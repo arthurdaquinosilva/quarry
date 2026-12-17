@@ -124,6 +124,24 @@ func (e *Editor) WantsEsc() bool {
 	return v.on && (v.mode != Normal || v.searching || v.op != "" || v.pend != "" || v.count > 0)
 }
 
+// Idle reports whether vi is in normal mode with nothing half typed: a
+// key it has no use for is the caller's.
+func (e *Editor) Idle() bool { return e.vi.on && !e.WantsEsc() }
+
+// AfterG reports whether a lone g was typed in normal mode, and waits for
+// the next key: gt and gT are the caller's.
+func (e *Editor) AfterG() bool {
+	v := &e.vi
+	return v.on && v.mode == Normal && !v.searching && v.op == "" && v.count == 0 && v.pend == "g"
+}
+
+// ToNormal takes vi back to normal mode, dropping what is half typed.
+func (e *Editor) ToNormal() {
+	for i := 0; i < 3 && e.WantsEsc(); i++ {
+		e.Key(tea.KeyMsg{Type: tea.KeyEsc}, 1)
+	}
+}
+
 // Typing reports whether keys type text: vi keys off, or in insert mode.
 func (e *Editor) Typing() bool { return !e.vi.on || e.vi.mode == Insert }
 

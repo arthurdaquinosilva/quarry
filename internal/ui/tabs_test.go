@@ -1,13 +1,14 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
+	"github.com/arthurdaquinosilva/quarry/internal/editor"
 	"github.com/arthurdaquinosilva/quarry/internal/secret"
 	"github.com/arthurdaquinosilva/quarry/internal/settings"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestTabsComeBack(t *testing.T) {
@@ -45,12 +46,6 @@ func TestSwitchTabs(t *testing.T) {
 		key  string
 		want int
 	}{{"ctrl+n", 0}, {"ctrl+n", 1}, {"esc", 1}, {"]", 2}, {"]", 0}, {"[", 2}, {"ctrl+n", 0}} {
-		// Each tab keeps its own focus: leave the editor for [ and ].
-		if c.key == "[" || c.key == "]" {
-			if m.(Model).q().focus == focusEditor {
-				m = press(m, "esc")
-			}
-		}
 		if m = press(m, c.key); m.(Model).qi != c.want {
 			t.Fatalf("%s: tab %d, want %d", c.key, m.(Model).qi, c.want)
 		}
@@ -63,5 +58,44 @@ func TestSwitchTabs(t *testing.T) {
 	m = press(demoModel(t, 120, 40), "ctrl+t", "type:select * from or", "ctrl+space", "ctrl+n")
 	if m.(Model).qi != 1 || m.(Model).q().comp == nil {
 		t.Errorf("ctrl+n left the list")
+	}
+}
+
+// TestSwitchTabsVi goes through tabs left in every state, with one esc.
+func TestSwitchTabsVi(t *testing.T) {
+	base := func() tea.Model {
+		m := press(demoModel(t, 120, 40), "ctrl+v", "i", "type:select 1;", "ctrl+t", "i", "type:select 2;", "ctrl+t", "i", "type:select 3;", "esc")
+		if len(m.(Model).queries) != 3 || m.(Model).qi != 2 {
+			t.Fatal("setup")
+		}
+		return m
+	}
+	for name, keys := range map[string][]string{
+		"brackets": {"]", "]", "[", "[", "["},
+		"gt":       {"g", "t", "g", "t", "g", "T", "g", "T", "g", "T"},
+	} {
+		m := press(base(), keys...)
+		if m.(Model).qi != 1 {
+			t.Errorf("%s: tab %d, want 1", name, m.(Model).qi)
+		}
+		for i, q := range m.(Model).queries {
+			if want := fmt.Sprintf("select %d;", i+1); q.ed.Text() != want || q.ed.Mode() != editor.Normal {
+				t.Errorf("%s: tab %d has %q in %s", name, i, q.ed.Text(), q.ed.Mode())
+			}
+		}
+	}
+	// Where vi waits for a character, or types, the brackets are its own.
+	m := press(base(), "0", "r", "]")
+	if q := m.(Model).q(); m.(Model).qi != 2 || q.ed.Text() != "]elect 3;" {
+		t.Errorf("r]: tab %d, %q", m.(Model).qi, q.ed.Text())
+	}
+	m = press(base(), "i", "]")
+	if q := m.(Model).q(); m.(Model).qi != 2 || !strings.Contains(q.ed.Text(), "]") {
+		t.Errorf("insert ]: tab %d, %q", m.(Model).qi, q.ed.Text())
+	}
+	// From the result, after the second esc, as from the editor.
+	m = press(base(), "esc", "]", "]")
+	if mm := m.(Model); mm.qi != 1 || mm.q().focus == focusEditor {
+		t.Errorf("from the result: tab %d", mm.qi)
 	}
 }

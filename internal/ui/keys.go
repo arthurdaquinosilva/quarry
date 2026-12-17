@@ -31,7 +31,7 @@ var helpGroups = []chrome.Group{
 		{Keys: "alt+1 – alt+5", Desc: "switch views from anywhere, the editor too (or esc, then 1 – 5)"},
 		{Keys: "ctrl+o", Desc: "the connections: switch, add (a), edit the file (e)"},
 		{Keys: "ctrl+t  ctrl+w", Desc: "new tab, close tab"},
-		{Keys: "ctrl+n", Desc: "the next tab, then round to the first; outside the editor (esc), [ and ] too (also alt+[ ], ctrl+pgup, ctrl+pgdn)"},
+		{Keys: "ctrl+n", Desc: "the next tab, then round to the first; outside the editor (esc), or in vi's normal mode, [ and ] too (also alt+[ ], ctrl+pgup, ctrl+pgdn)"},
 		{Keys: "ctrl+z  ctrl+y", Desc: "undo, redo"},
 		{Keys: "ctrl+a  ctrl+e", Desc: "start, end of the line"},
 		{Keys: "ctrl+k  ctrl+u", Desc: "delete to the end, the start of the line"},
@@ -39,6 +39,7 @@ var helpGroups = []chrome.Group{
 	}},
 	{Title: "Vi keys (ctrl+v turns them on and off)", Items: []chrome.Binding{
 		{Keys: "esc  i a I A o O", Desc: "normal mode; back to typing"},
+		{Keys: "gt  gT", Desc: "in normal mode, the next and previous tab, as ] and ["},
 		{Keys: "h j k l w b e 0 ^ $", Desc: "move; gg G { } % f t ; , too, with counts"},
 		{Keys: "d c y > <  gu gU g~", Desc: "operators: dw, ciw, di(, ya\", 3dd, >>, gUiw"},
 		{Keys: "x X s S r J p P ~ D C Y", Desc: "edit in place"},

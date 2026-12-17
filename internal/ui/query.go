@@ -452,11 +452,16 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if q.preview != nil {
 		return m.previewKey(msg)
 	}
+	// [ and ] switch tabs wherever they would not be typed: out of the
+	// editor, and in vi's normal mode, which also has vim's gt and gT.
+	free, afterG := q.focus != focusEditor || q.ed.Idle(), q.focus == focusEditor && q.ed.AfterG()
 	switch {
-	case k == "ctrl+n" && q.comp == nil, k == "]" && q.focus != focusEditor: // the completion list moves down with ctrl+n
+	case k == "ctrl+n" && q.comp == nil: // the completion list moves down with it
 		k = "ctrl+pgdown"
-	case k == "[" && q.focus != focusEditor:
-		k = "ctrl+pgup"
+	case k == "]" && free, k == "t" && afterG:
+		return m.stepTab(1), nil
+	case k == "[" && free, k == "T" && afterG:
+		return m.stepTab(-1), nil
 	}
 	switch k {
 	case "ctrl+t":
@@ -527,6 +532,24 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.editorKey(msg)
 	}
 	return m.gridKey(msg)
+}
+
+// stepTab goes to the next or the previous tab with a key that is text
+// when typed. The tab opened takes the focus of the one left, and vi's
+// normal mode, so that the same key again goes one further instead of
+// being typed there.
+func (m Model) stepTab(by int) Model {
+	from := m.q()
+	if from.focus == focusEditor {
+		from.ed.ToNormal() // a g waiting for its second key
+	}
+	m.qi = (m.qi + by + len(m.queries)) % len(m.queries)
+	q := m.q()
+	q.comp = nil
+	if q.focus = from.focus; q.focus == focusEditor {
+		q.ed.ToNormal()
+	}
+	return m
 }
 
 // cancel stops q's statement: a result waiting to be asked for more rows

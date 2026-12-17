@@ -29,7 +29,7 @@ var commands = []command{
 	{"Format the statement", "ctrl+q", tabQuery, false, "ctrl+q"},
 	{"New query tab", "ctrl+t", tabQuery, false, "ctrl+t"},
 	{"Next query tab", "ctrl+n", tabQuery, false, "ctrl+n"},
-	{"Previous query tab", "[", tabQuery, true, "["},
+	{"Previous query tab", "[", tabQuery, false, "ctrl+pgup"},
 	{"Close the query tab", "ctrl+w", tabQuery, false, "ctrl+w"},
 	{"History of statements run", "ctrl+l", tabQuery, false, "ctrl+l"},
 	{"Save the query by name", "ctrl+s", tabQuery, false, "ctrl+s"},
@@ -150,7 +150,7 @@ func pressKey(k string) tea.KeyMsg {
 	named := map[string]tea.KeyType{
 		"ctrl+r": tea.KeyCtrlR, "ctrl+g": tea.KeyCtrlG, "ctrl+x": tea.KeyCtrlX, "ctrl+f": tea.KeyCtrlF, "ctrl+n": tea.KeyCtrlN, "ctrl+q": tea.KeyCtrlQ,
 		"ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW, "ctrl+l": tea.KeyCtrlL, "ctrl+s": tea.KeyCtrlS,
-		"ctrl+v": tea.KeyCtrlV, "ctrl+o": tea.KeyCtrlO,
+		"ctrl+v": tea.KeyCtrlV, "ctrl+pgup": tea.KeyCtrlPgUp, "ctrl+o": tea.KeyCtrlO,
 	}
 	if t, ok := named[k]; ok {
 		return tea.KeyMsg{Type: t}
