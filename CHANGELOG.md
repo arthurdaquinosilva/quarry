@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-17
+
+### Fixed
+- `[` and `]` keep switching tabs when pressed again: the tab they opened could have its editor in focus, and typed
+  them there. It now takes the focus of the tab left.
+- With vi keys, `[` and `]` switch tabs in normal mode, after one `esc`, and so do vim's own `gt` and `gT`.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added
@@ -264,7 +271,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.9.0...v0.9.1
