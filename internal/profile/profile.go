@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/arthurdaquinosilva/quarry/internal/conn"
 )
@@ -156,7 +157,7 @@ func Parse(r io.Reader, name string) ([]Profile, error) {
 				}
 				title = s
 			}
-			if title == "" || strings.ContainsAny(title, "\x00\n\r\x1b") {
+			if strings.TrimSpace(title) == "" || strings.ContainsAny(title, "\x00\n\r\x1b") {
 				return nil, fail("a connection needs a name")
 			}
 			if seen[title] {
@@ -332,7 +333,7 @@ func quote(s string) string {
 func Format(p Profile) string {
 	var b strings.Builder
 	name := p.Name
-	if strings.ContainsAny(name, " []#\"=") {
+	if strings.ContainsAny(name, " []#\"=") || strings.ContainsFunc(name, unicode.IsSpace) {
 		name = quote(name)
 	}
 	fmt.Fprintf(&b, "[%s]\nurl = %s\n", name, quote(p.URL))

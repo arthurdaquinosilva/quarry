@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `connections.toml` refuses a connection whose name is only spaces or tabs, and keeps a tab inside a name when it is
+  written back.
+
 ## [0.11.0] - 2026-12-17
 
 ### Added

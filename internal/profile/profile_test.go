@@ -106,6 +106,8 @@ func TestAddRoundTrip(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	f.Add(sample)
 	f.Add(Template)
+	f.Add("[\"\t\"]\nurl=\"mysql://\"")
+	f.Add("[\"\ta\"]\nurl=\"mysql://\"")
 	f.Fuzz(func(t *testing.T, s string) {
 		ps, err := Parse(strings.NewReader(s), "f")
 		if err != nil {
