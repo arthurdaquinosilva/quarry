@@ -237,7 +237,7 @@ func TestLiveMySQL(t *testing.T) {
 			[]string{"FIX CREATE INDEX orders_status_placed_at ON orders (status, placed_at);"}, nil},
 		{"select count(*) from orders", Warn, []string{"To answer a total"}, []string{"Reads no tables"}},
 		{"select * from orders order by id limit 50000, 20", Warn, []string{"throws away 50,000 rows"}, nil},
-		{"select c.id, (select count(*) from reviews r where r.customer_id = c.id) from customers c limit 10", Warn,
+		{"select c.id, (select count(*) from reviews r where r.customer_id = c.id) from customers c limit 5", Warn, // 150,000 rows read: far from Bad, as InnoDB's sampled row counts can be double
 			[]string{"FIX CREATE INDEX reviews_customer_id ON reviews (customer_id);"}, nil},
 		{"update orders set status = 'paid' where id = 5", Good, []string{"Fires on_order", "InnoDB locks"}, []string{"Locks every row"}},
 		{"update orders set note = 'x' where status = 'done'", Warn, []string{"Locks every row of orders", "FIX CREATE INDEX orders_status ON orders (status);"}, nil},
