@@ -452,6 +452,12 @@ func (m Model) queryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if q.preview != nil {
 		return m.previewKey(msg)
 	}
+	switch {
+	case k == "ctrl+n" && q.comp == nil, k == "]" && q.focus != focusEditor: // the completion list moves down with ctrl+n
+		k = "ctrl+pgdown"
+	case k == "[" && q.focus != focusEditor:
+		k = "ctrl+pgup"
+	}
 	switch k {
 	case "ctrl+t":
 		nq := m.newQuery("")

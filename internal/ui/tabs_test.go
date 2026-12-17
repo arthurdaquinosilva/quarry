@@ -38,3 +38,30 @@ func TestTabsComeBack(t *testing.T) {
 		t.Errorf("run: %v", q.err)
 	}
 }
+
+func TestSwitchTabs(t *testing.T) {
+	m := press(demoModel(t, 120, 40), "type:select 1;", "ctrl+t", "type:select 2;", "ctrl+t", "type:select 3;")
+	for _, c := range []struct {
+		key  string
+		want int
+	}{{"ctrl+n", 0}, {"ctrl+n", 1}, {"esc", 1}, {"]", 2}, {"]", 0}, {"[", 2}, {"ctrl+n", 0}} {
+		// Each tab keeps its own focus: leave the editor for [ and ].
+		if c.key == "[" || c.key == "]" {
+			if m.(Model).q().focus == focusEditor {
+				m = press(m, "esc")
+			}
+		}
+		if m = press(m, c.key); m.(Model).qi != c.want {
+			t.Fatalf("%s: tab %d, want %d", c.key, m.(Model).qi, c.want)
+		}
+	}
+	// In the editor they are text, and ctrl+n moves through the list.
+	m = press(demoModel(t, 120, 40), "ctrl+t", "type:select a[1];")
+	if q := m.(Model).q(); m.(Model).qi != 1 || q.ed.Text() != "select a[1];" {
+		t.Errorf("typed %q in tab %d", q.ed.Text(), m.(Model).qi)
+	}
+	m = press(demoModel(t, 120, 40), "ctrl+t", "type:select * from or", "ctrl+space", "ctrl+n")
+	if m.(Model).qi != 1 || m.(Model).q().comp == nil {
+		t.Errorf("ctrl+n left the list")
+	}
+}
