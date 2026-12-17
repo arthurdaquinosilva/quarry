@@ -16,6 +16,7 @@ import (
 	"github.com/arthurdaquinosilva/quarry/internal/connect"
 	"github.com/arthurdaquinosilva/quarry/internal/db"
 	"github.com/arthurdaquinosilva/quarry/internal/history"
+	"github.com/arthurdaquinosilva/quarry/internal/measure"
 	"github.com/arthurdaquinosilva/quarry/internal/profile"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/secret"
@@ -85,6 +86,9 @@ type Options struct {
 	// Tick is how often running statements' timers redraw; 100 ms when
 	// zero, never when negative (tests).
 	Tick time.Duration
+	// Measure bounds the runs of a statement measured; its defaults when
+	// zero.
+	Measure measure.Options
 	// Settings are the preferences, kept at SettingsPath when they change
 	// in the app (nowhere when it is empty).
 	Settings     settings.Settings
@@ -270,6 +274,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateDiff(msg)
 	case scriptMsg:
 		return m.updateScript(msg)
+	case measureMsg:
+		return m.updateMeasure(msg)
 	case checkMsg:
 		return m.updateCheck(msg)
 	case planMsg:

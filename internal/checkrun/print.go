@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/arthurdaquinosilva/quarry/internal/check"
+	"github.com/arthurdaquinosilva/quarry/internal/measure"
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 )
 
@@ -40,7 +43,10 @@ func Text(w io.Writer, rs []Result) {
 		p := r.Report
 		verdict := map[check.Level]string{check.Warn: "risky: ", check.Bad: "bad: "}[p.Verdict]
 		fmt.Fprintf(w, "  %s %s  %s%s\n", marks[p.Verdict], what, verdict, safe.Line(p.Headline))
-		if p.Verdict < check.Warn {
+		for _, l := range r.times() {
+			fmt.Fprintf(w, "      %s\n", safe.Line(l))
+		}
+		if p.Verdict < check.Warn && !r.TooSlow {
 			continue
 		}
 		if r.Allow != "" {
@@ -95,7 +101,7 @@ func (c Count) String() string {
 	for _, x := range []struct {
 		n    int
 		what string
-	}{{c.Risky, "risky"}, {c.Bad, "bad"}, {c.Allowed, "risky but allowed"}, {c.Skipped, "skipped"}, {c.Errors, "could not be checked"}} {
+	}{{c.Risky, "risky"}, {c.Bad, "bad"}, {c.Slow, "too slow"}, {c.Allowed, "risky but allowed"}, {c.Skipped, "skipped"}, {c.Errors, "could not be checked"}} {
 		if x.n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", x.n, x.what))
 		}
@@ -114,14 +120,19 @@ func GitHub(w io.Writer, rs []Result) {
 		switch {
 		case r.Err != nil:
 			level, title, msg = "error", "quarry: could not be checked", r.Err.Error()
-		case r.Report == nil || r.Report.Verdict < check.Warn || r.Allow != "":
+		case r.Report == nil || r.Report.Verdict < check.Warn && !r.TooSlow || r.Allow != "":
 			continue
+		case r.Report.Verdict < check.Warn:
+			level, title, msg = "error", "quarry: too slow", r.Measured.Headline
 		default:
 			level = "warning"
 			if r.Fails {
 				level = "error"
 			}
 			title, msg = "quarry: "+words[r.Report.Verdict]+" query", r.Report.Headline
+			if r.Measured != nil {
+				msg += " " + r.Measured.Headline
+			}
 			seen := map[string]bool{}
 			for _, f := range r.Report.Findings {
 				if f.Level >= check.Warn && f.Fix != "" && !seen[f.Fix] {
@@ -174,8 +185,83 @@ type jsonResult struct {
 	Caveats   []string      `json:"caveats,omitempty"`
 	Allowed   string        `json:"allowed,omitempty"`
 	Skipped   string        `json:"skipped,omitempty"`
+	Measured  *jsonMeasured `json:"measured,omitempty"`
+	NotRun    string        `json:"not_measured,omitempty"`
+	TooSlow   bool          `json:"too_slow,omitempty"`
 	Error     string        `json:"error,omitempty"`
 	Fails     bool          `json:"fails"`
+}
+
+type jsonMeasured struct {
+	Headline  string     `json:"headline"`
+	Columns   []string   `json:"columns,omitempty"`
+	RoundTrip float64    `json:"round_trip_ms"`
+	Cases     []jsonCase `json:"cases"`
+	Notes     []string   `json:"notes,omitempty"`
+}
+
+type jsonCase struct {
+	Kind     string   `json:"kind"`
+	Values   []string `json:"values,omitempty"`
+	Share    *float64 `json:"share,omitempty"`
+	Runs     int      `json:"runs"`
+	Median   *float64 `json:"median_ms,omitempty"`
+	Slowest  *float64 `json:"slowest_ms,omitempty"`
+	Rows     *int64   `json:"returns,omitempty"`
+	Read     *float64 `json:"reads,omitempty"`
+	PerCore  *float64 `json:"calls_per_second_per_core,omitempty"`
+	TimedOut bool     `json:"timed_out,omitempty"`
+}
+
+func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+
+func measuredJSON(m *measure.Result) *jsonMeasured {
+	if m == nil {
+		return nil
+	}
+	out := &jsonMeasured{Headline: m.Headline, Columns: m.Columns, RoundTrip: ms(m.RoundTrip), Notes: m.Caveats}
+	for _, c := range m.Cases {
+		j := jsonCase{Kind: c.Kind, Values: c.Values, Runs: len(c.Took), TimedOut: c.TimedOut}
+		if c.Share >= 0 {
+			j.Share = &c.Share
+		}
+		if len(c.Took) > 0 {
+			med, slow, rate := ms(c.Median()), ms(c.Slowest()), math.Round(c.PerCore())
+			j.Median, j.Slowest, j.PerCore, j.Rows = &med, &slow, &rate, &c.Rows
+		}
+		if c.Read >= 0 {
+			j.Read = &c.Read
+		}
+		out.Cases = append(out.Cases, j)
+	}
+	return out
+}
+
+// times are the lines that say how long a statement measured took.
+func (r Result) times() []string {
+	if r.Measured == nil {
+		if r.Unmeasured != "" {
+			return []string{"not measured: " + r.Unmeasured}
+		}
+		return nil
+	}
+	head := "measured: " + r.Measured.Headline
+	if r.TooSlow {
+		head = "too slow: " + r.Measured.Headline
+	}
+	out := []string{head}
+	for _, c := range r.Measured.Cases {
+		l := "  " + c.Name()
+		if len(c.Values) > 0 {
+			l += " (" + strings.Join(c.Values, ", ") + ")"
+		}
+		if c.TimedOut {
+			out = append(out, l+": stopped at the limit")
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s: usually %s, slowest %s, %s calls a second a core", l, measure.Ms(c.Median()), measure.Ms(c.Slowest()), c.Rate()))
+	}
+	return out
 }
 
 // JSON writes the results for a program. Numbers of rows are the
@@ -186,11 +272,12 @@ func JSON(w io.Writer, rs []Result) error {
 		Good       int          `json:"good"`
 		Risky      int          `json:"risky"`
 		Bad        int          `json:"bad"`
+		TooSlow    int          `json:"too_slow"`
 		Allowed    int          `json:"allowed"`
 		Skipped    int          `json:"skipped"`
 		Errors     int          `json:"errors"`
 		Statements []jsonResult `json:"statements"`
-	}{c.Good, c.Risky, c.Bad, c.Allowed, c.Skipped, c.Errors, []jsonResult{}}
+	}{c.Good, c.Risky, c.Bad, c.Slow, c.Allowed, c.Skipped, c.Errors, []jsonResult{}}
 	known := func(v float64) *float64 {
 		if v < 0 {
 			return nil
@@ -202,6 +289,7 @@ func JSON(w io.Writer, rs []Result) error {
 		if r.Err != nil {
 			j.Error = r.Err.Error()
 		}
+		j.Measured, j.NotRun, j.TooSlow = measuredJSON(r.Measured), r.Unmeasured, r.TooSlow
 		if p := r.Report; p != nil {
 			j.Verdict, j.Headline, j.Caveats, j.Reads = words[p.Verdict], p.Headline, p.Caveats, known(p.Reads)
 			if p.Write != "" {

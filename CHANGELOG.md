@@ -5,6 +5,21 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
+### Added
+- `m` in a check measures the statement: it runs several times, with the value written and with the most common and the
+  rarest values its table holds, and shows how long a call takes, the rows read, whether the plan changes with the
+  value, and how many calls a second a core can answer. Only statements that read are run, in a read-only transaction
+  that is rolled back, each stopped after 10 seconds; ones that lock rows or call a function that may do more than read
+  are refused, and production asks first.
+- `quarry check --measure` does the same for SQL files, and `--max-time 50ms` fails when a call usually takes longer.
+- A Learn topic on why one value can be a hundred times slower than another.
+
+### Fixed
+- PostgreSQL's schema is read again when another session drops a table at that moment, instead of failing with "could
+  not open relation".
+
 ## [0.11.1] - 2026-12-17
 
 ### Fixed
@@ -284,7 +299,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Learn: pages, B-trees, streaming, estimates, foreign keys, sessions, NULL, and terminal escapes in data.
 - `--demo`: a made-up shop database.
 
-[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/arthurdaquinosilva/quarry/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/arthurdaquinosilva/quarry/compare/v0.10.0...v0.10.1

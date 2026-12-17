@@ -46,6 +46,10 @@ sessions with who blocks whom, in the style of [pulse](https://github.com/arthur
   OFFSET, a sort or a missing LIMIT that will hurt later. For a write, what it locks, and the foreign key without an
   index that reads a whole table for each row deleted, which no plan shows. On PostgreSQL it sees a missing index even
   in a development database too small for the plan to show it.
+- **Measure** (`m` in a check) how long it really takes: quarry runs a query that reads a few times, read-only, with
+  your value and with the most common and the rarest one in your table, since the same query can be a hundred times
+  slower for one of them. It shows the usual and the slowest time, the rows read, whether the plan changed, and how
+  many calls a second a core of the server can answer. It asks first on production.
 - **`quarry check shop-dev queries/`** does the same for every statement of your SQL files, and exits 1 when one is
   risky: [in CI](#checking-queries-in-ci), a slow query stops at the pull request.
 - **Activity**: live sessions, each waiting one under the session that holds its lock, the transaction left open
@@ -147,6 +151,10 @@ select * from orders where status = :status order by created_at desc limit 20;
 -- quarry: allow the nightly export needs every row
 select * from orders;
 ```
+
+`--max-time 50ms` also runs the statements that read, with common and rare values from your data, and fails when a call
+usually takes longer; `--measure` only shows the times. They say what they say about the database they ran on, so use
+one with data like production's. On a connection saved as production, they need `--production` as well.
 
 ## Next
 

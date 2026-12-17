@@ -92,6 +92,12 @@ func (m Model) toggleCheck() (Model, tea.Cmd) {
 	s := &m.plan
 	switch {
 	case s.running:
+	case s.measuring && s.report != nil:
+		s.measuring, s.err, s.coff = false, nil, 0
+	case s.measuring:
+		if q := m.find(s.tab); q != nil {
+			return m.check(q, s.stmt)
+		}
 	case s.report != nil && s.checking && s.p == nil:
 		m.note, m.noteErr = "the statement reads no table, so it has no plan to show", false
 	case s.report != nil:
@@ -161,6 +167,8 @@ func (m Model) checkKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.tab = tabQuery
 		m.note, m.noteErr = "not run: read it, then ctrl+r. Check the query again afterwards", false
 		return m, m.openSession(q)
+	case "m":
+		return m.measureStmt()
 	case "r", "x":
 		q := m.find(s.tab)
 		if q == nil || s.stmt == "" || s.running {
@@ -284,7 +292,7 @@ func (m Model) checkView(w, h int) (string, []string) {
 		hints = append([]string{hints[0], chrome.Hint("f", "open the fix")}, hints[1:]...)
 	}
 	if r.Write == "" {
-		hints = append(hints[:len(hints)-2:len(hints)-2], append([]string{chrome.Hint("x", "run for times")}, hints[len(hints)-2:]...)...)
+		hints = append(hints[:len(hints)-2:len(hints)-2], append([]string{chrome.Hint("m", "measure")}, hints[len(hints)-2:]...)...)
 	}
 	t := widget.Table{
 		Columns: []widget.Column{

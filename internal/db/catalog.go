@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/arthurdaquinosilva/quarry/internal/safe"
 	"github.com/arthurdaquinosilva/quarry/internal/sqltext"
@@ -114,7 +115,17 @@ func (d *DB) Catalog(ctx context.Context) (*Catalog, error) {
 	var err error
 	switch d.Dialect {
 	case sqltext.Postgres:
-		c, err = d.pgCatalog(ctx)
+		// A table another session drops while it is read is an error: read
+		// again, now that it is gone.
+		for try := 0; try < 5; try++ {
+			if c, err = d.pgCatalog(ctx); err == nil || !droppedMeanwhile(err) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(time.Duration(20*(try+1)) * time.Millisecond):
+			}
+		}
 	case sqltext.MySQL:
 		c, err = d.myCatalog(ctx)
 	default:
@@ -125,6 +136,11 @@ func (d *DB) Catalog(ctx context.Context) (*Catalog, error) {
 	}
 	c.link()
 	return c, nil
+}
+
+// droppedMeanwhile says whether PostgreSQL lost a table it was describing.
+func droppedMeanwhile(err error) bool {
+	return strings.Contains(err.Error(), "could not open relation with OID") || strings.Contains(err.Error(), "cache lookup failed for")
 }
 
 // link sorts the catalog and records each foreign key on the table it

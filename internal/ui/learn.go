@@ -55,6 +55,15 @@ var topics = []learn.Topic{
 		},
 	},
 	{
+		Title:  "Measure with the value that hurts",
+		Source: "PostgreSQL: pg_stats (most_common_vals, most_common_freqs) · MySQL: histograms in information_schema.column_statistics",
+		Body: []string{
+			"The same statement can take 0.2 ms for one value and a second for another. WHERE status = 'paid' ORDER BY placed_at DESC LIMIT 20 walks the newest orders until 20 are paid: at once when most are, and through the whole table when almost none are. A developer tries the common value, sees it fly, and a customer finds the rare one.",
+			"So in a check, m runs the statement with the most common and the rarest value your table holds, as well as the one you wrote. It runs each several times and shows the middle time, as a single run says as much about the moment as about the statement. The first is often slower: it reads pages from disk that the next ones find in memory.",
+			"Time also says how much load a statement is. One that keeps a core busy for 20 ms can run 50 times a second on it, and no more, however many connections the app opens: past that calls wait in line. Ten calls a second of it keep a fifth of a core busy.",
+		},
+	},
+	{
 		Title:  "NULL is not a value",
 		Source: "SQL standard: three-valued logic",
 		Body: []string{
