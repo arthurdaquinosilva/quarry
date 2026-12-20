@@ -16,7 +16,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.33
 	github.com/muesli/termenv v0.16.0
 	github.com/parquet-go/parquet-go v0.33.1
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/crypto v0.61.0
 	modernc.org/sqlite v1.64.0
 )
